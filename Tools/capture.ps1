@@ -5,7 +5,7 @@
 #   ./Tools/capture.ps1 -Name storm     1つだけ撮り直す
 #   ./Tools/capture.ps1 -Name storm -SkipRecording     撮影済みの絵から変換だけをやり直す
 param(
-    [string[]]$Name = @("storm", "sand_wind", "sand_pile", "sand_steps", "sand_colors", "rebuild", "freeze"),
+    [string[]]$Name = @("glass", "storm", "sand_wind", "sand_pile", "sand_steps", "sand_colors", "rebuild", "freeze"),
     [string]$Unity = "C:/Program Files/Unity/Hub/Editor/6000.7.1f1/Editor/Unity.exe",
     [string]$Output = "Media",
     [switch]$SkipRecording
@@ -33,12 +33,12 @@ function Save-Frames([string]$folder, [string]$scene, [string]$seconds, [string[
 
 # 1秒60枚の絵から、README に貼る WebP、フル画質の MP4、再生前に見せる静止画を作る
 # start と count は使う絵の番号と枚数、poster は静止画にする絵の番号
-function Save-Video([string]$name, [int]$start, [int]$count, [int]$quality, [int]$poster) {
+function Save-Video([string]$name, [int]$start, [int]$count, [int]$quality, [int]$poster, [string]$maxRate = "16M") {
     $source = @("-y", "-loglevel", "error", "-framerate", "60", "-start_number", $start, "-i", "$frames/$name/%04d.jpg", "-frames:v")
     $webpCount = [int][Math]::Floor($count * 25 / 60)
     ffmpeg @source $webpCount -vf "fps=25,scale=880:-2:flags=lanczos" -c:v libwebp_anim -quality $quality -compression_level 6 -loop 0 "$Output/$name.webp"
     if ($LASTEXITCODE -ne 0) { throw "WebP の作成に失敗: $name" }
-    ffmpeg @source $count -c:v libx264 -preset slow -crf 22 -maxrate 16M -bufsize 32M -pix_fmt yuv420p -movflags +faststart "$Output/$name.mp4"
+    ffmpeg @source $count -c:v libx264 -preset slow -crf 22 -maxrate $maxRate -bufsize 32M -pix_fmt yuv420p -movflags +faststart "$Output/$name.mp4"
     if ($LASTEXITCODE -ne 0) { throw "MP4 の作成に失敗: $name" }
     ffmpeg -y -loglevel error -i ("$frames/$name/{0:D4}.jpg" -f $poster) -vf scale=1280:-2 -q:v 4 "$Output/${name}_poster.jpg"
     if ($LASTEXITCODE -ne 0) { throw "静止画の作成に失敗: $name" }
@@ -47,6 +47,10 @@ function Save-Video([string]$name, [int]$start, [int]$count, [int]$quality, [int
 $wide = "-captureQuality", "video", "-captureSize", "1920,1080"
 foreach ($item in $Name) {
     switch ($item) {
+        "glass" {
+            Save-Frames glass UnityChanGlass 30 "-captureQuality", "video", "-captureSize", "1920,816"
+            Save-Video glass 24 1776 55 1000 "10M"
+        }
         "storm" {
             Save-Frames storm UnityChanStorm 14 "-captureQuality", "video", "-captureSize", "1920,816"
             Save-Video storm 24 816 60 420
