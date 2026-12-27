@@ -1,0 +1,106 @@
+// 草を1本ずつ配置し、カメラに写るものだけを描画用のバッファに積む
+#pragma kernel PlaceBlades
+#include "Assets/Grassland/Shaders/Grassland.hlsl"
+
+AppendStructuredBuffer<GrassBlade> _Blades;
+
+// 距離の段階。1つ上がるごとにマスの大きさと半径が2倍になる
+uint _Level;
+int2 _FirstCell;
+float _CellSize;
+float _InnerRadius;
+float _OuterRadius;
+
+float3 _GrassCamera;
+float4 _FrustumPlanes[6];
+float _BladeHeight;
+float _BladeWidth;
+
+// 草が避ける相手。xyz が足元、w が避ける半径
+float4 _Avoid;
+
+// 粗いマスが、4つの細かいマスのどれを代表に選ぶか
+int2 ChooseChild(int2 cell, uint level)
+{
+    uint value = HashCell(cell, 100u + level).x >> 13u;
+    return cell * 2 + int2(value & 1u, (value >> 1u) & 1u);
+}
+
+[numthreads(8, 8, 1)]
+void PlaceBlades(uint3 id : SV_DispatchThreadID)
+{
+    int2 levelCell = _FirstCell + int2(id.xy);
+
+    // 遠くのマスも、一番細かいマスの草を1本そのまま使う。段階が変わっても残る草は同じ草になる
+    int2 cell = levelCell;
+    for (uint level = _Level; level > 0u; level--)
+        cell = ChooseChild(cell, level);
+
+    float2 xz = (float2(cell) + RandomCell(cell, 1u)) * _CellSize;
+    GrassBlade blade;
+    blade.position = float3(xz.x, HillHeight(xz), xz.y);
+    float3 toBlade = blade.position - _GrassCamera;
+    float cameraDistance = length(toBlade);
+    if (cameraDistance < _InnerRadius || cameraDistance >= _OuterRadius)
+        return;
+
+    float3 center = blade.position + float3(0.0, _BladeHeight * 0.5, 0.0);
+    for (int i = 0; i < 6; i++)
+    {
+        if (dot(_FrustumPlanes[i].xyz, center) + _FrustumPlanes[i].w < -_BladeHeight * 1.6)
+            return;
+    }
+
+    // 株。近くの草が同じ株に属し、高さと向きがそろう
+    float2 clumpPosition = xz / 0.55;
+    int2 clumpBase = int2(floor(clumpPosition));
+    int2 clump = clumpBase;
+    float nearest = 1e9;
+    for (int y = -1; y <= 1; y++)
+    {
+        for (int x = -1; x <= 1; x++)
+        {
+            int2 candidate = clumpBase + int2(x, y);
+            float2 offset = float2(candidate) + RandomCell(candidate, 2u) - clumpPosition;
+            float squared = dot(offset, offset);
+            if (squared < nearest)
+            {
+                nearest = squared;
+                clump = candidate;
+            }
+        }
+    }
+
+    float2 clumpRandom = RandomCell(clump, 3u);
+    float2 random = RandomCell(cell, 4u);
+    float2 shape = RandomCell(cell, 5u);
+    float patchHeight = SmoothNoise(xz / 7.0, 6u);
+    float angle = (clumpRandom.x + (random.x - 0.5) * 0.55) * 6.2831853;
+    blade.facing = float2(cos(angle), sin(angle));
+    blade.random = random.y;
+    blade.tone = saturate(clumpRandom.y * 0.55 + SmoothNoise(xz / 19.0, 7u) * 0.6 - 0.08);
+    blade.height = _BladeHeight * (0.55 + 0.35 * clumpRandom.y + 0.35 * patchHeight) * (0.65 + 0.5 * shape.x);
+    blade.isEar = shape.y > 0.982 ? 1.0 : 0.0;
+    blade.height *= 1.0 + blade.isEar * 0.65;
+
+    // 本数が4分の1になる分を、太さで補う
+    float widthNear = _BladeWidth * pow(2.3, _Level) * (0.7 + 0.6 * shape.x) * (1.0 - 0.45 * blade.isEar);
+    float fade = smoothstep(0.65, 1.0, cameraDistance / _OuterRadius);
+    int2 parent = int2(floor(float2(levelCell) * 0.5));
+    bool isKept = all(ChooseChild(parent, _Level + 1u) == levelCell);
+    blade.width = widthNear * (isKept ? 1.0 + 1.3 * fade : 1.0 - fade);
+    blade.height *= isKept ? 1.0 : 1.0 - 0.6 * fade;
+    if (blade.width < 1e-5)
+        return;
+
+    // 足元の草は外へ倒す。立ったままだと体を突き抜けてしまう
+    float2 away = xz - _Avoid.xz;
+    float awayDistance = length(away);
+    float avoid = 1.0 - smoothstep(_Avoid.w * 0.35, _Avoid.w, awayDistance);
+    blade.push = away / max(awayDistance, 1e-3) * avoid * 1.1;
+    blade.height *= 1.0 - 0.55 * avoid;
+
+    // レンズに触れる草は低くする
+    blade.height *= smoothstep(0.15, 0.95, length(toBlade.xz) + max(-toBlade.y - blade.height, 0.0));
+    _Blades.Append(blade);
+}
