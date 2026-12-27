@@ -230,7 +230,12 @@ namespace UnityEffects.CharacterStage
                         continue;
 
                     int j = (i + 1) % 3;
-                    Vector3 sideNormal = Vector3.Cross(inner[i] - outer[i], outer[j] - outer[i]).normalized;
+
+                    // 1mm に満たない辺だと外積が小さくなりすぎ、normalized が 0 を返す。先に長さをそろえておく
+                    Vector3 sideNormal = Vector3.Cross((inner[i] - outer[i]).normalized, (outer[j] - outer[i]) * 1000f).normalized;
+                    if (sideNormal == Vector3.zero)
+                        sideNormal = na;
+
                     AddFace(indices, outer[i], inner[i], outer[j], sideNormal, sideNormal, sideNormal, uv[i], uv[i], uv[j], 1f);
                     AddFace(indices, outer[j], inner[i], inner[j], sideNormal, sideNormal, sideNormal, uv[j], uv[i], uv[j], 1f);
                 }
