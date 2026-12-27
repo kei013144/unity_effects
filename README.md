@@ -38,6 +38,7 @@ Unity 6.7 LTS と URP で制作した、リアルタイムのキャラクター�
 - [はじめかた](#はじめかた)
 - [蹴りとガラスの粉砕](#蹴りとガラスの粉砕)
 - [風になびく草原](#風になびく草原)
+- [雪の足跡](#雪の足跡)
 - [鏡とガラスの粉砕](#鏡とガラスの粉砕)
 - [嵐の表現](#嵐の表現)
 - [砂と風](#砂と風)
@@ -66,12 +67,13 @@ Unity 6.7 LTS と URP で制作した、リアルタイムのキャラクター�
 ## はじめかた
 
 1. リポジトリをクローンし、Unity Hub から 6000.7.1f1 で開きます。
-2. `Assets/CharacterStage/Scenes/` のシーンを開き、Play を押します。`Grassland` は `Assets/Grassland/Scenes/` にあります。
+2. `Assets/CharacterStage/Scenes/` のシーンを開き、Play を押します。`Grassland` は `Assets/Grassland/Scenes/`、`SnowFloor` は `Assets/ComputeBasics/Scenes/` にあります。
 
 | シーン | 内容 |
 | --- | --- |
 | `UnityChanGlassKick` | 蹴りとガラスの粉砕 |
 | `Grassland` | 風になびく草原 |
+| `SnowFloor` | 雪の足跡 |
 | `UnityChanGlass` | 鏡とガラスの粉砕 |
 | `UnityChanStorm` | 雨、落雷、水面 |
 | `UnityChanSandWind` | 風で吹き飛ぶ砂 |
@@ -139,6 +141,33 @@ for (uint level = _Level; level > 0u; level--)
 
 - C#：[`GrassField.cs`](Assets/Grassland/Scripts/GrassField.cs)、[`CharacterWind.cs`](Assets/Grassland/Scripts/CharacterWind.cs)、[`HillShape.cs`](Assets/Grassland/Scripts/HillShape.cs)、[`SunsetSky.cs`](Assets/Grassland/Scripts/SunsetSky.cs)、[`GrassCameraPath.cs`](Assets/Grassland/Scripts/GrassCameraPath.cs)
 - シェーダー：[`GrassField.compute`](Assets/Grassland/Shaders/GrassField.compute)、[`GrassBlade.hlsl`](Assets/Grassland/Shaders/GrassBlade.hlsl)、[`GrassBlade.shader`](Assets/Grassland/Shaders/GrassBlade.shader)、[`Grassland.hlsl`](Assets/Grassland/Shaders/Grassland.hlsl)
+
+## 雪の足跡
+
+[![雪の上を歩き、1歩ずつ足跡が残る](Media/snow.webp)](https://kei013144.github.io/unity_effects/#snow)
+
+歩いた所がへこみ、足跡が残る雪です。床の画像に色の代わりに雪の高さを書き込み、その高さまで面を動かします。
+
+**踏む**：足の裏より高い雪を、足の裏の高さまで下げます。前より低くなるときだけ書き換えるため、深い跡は浅く踏み直しても埋まりません。押しのけた雪は、ふちに盛り上げます。
+
+```hlsl
+// 前より低くなるときだけ書き換える
+_Snow[id.xy] = min(snow, lerp(sole, _Depth + 0.05, wall));
+```
+
+**足の判定**：足が低く、ほとんど動いていない間だけ踏みます。足を前へ運ぶ間も踏むと、足跡ではなく 1 本の溝になります。
+
+**陰**：画面の 1 点ごとに太陽の方向へ 24 回進み、途中の雪のほうが高ければ陰にします。深い所ほど青くします。
+
+| 設定 | 値 | 内容 |
+| --- | --- | --- |
+| `Size` | 2,048 | 高さを書き込む画像の 1 辺の画素数 |
+| `Width` | 7 m | 足跡が残る範囲の 1 辺 |
+| `Depth` | 0.075 m | 積もった雪の高さ |
+| `Land Speed` | 0.8 m/s | 足が止まったとみなす速さ |
+
+- C#：[`SnowFloor.cs`](Assets/ComputeBasics/Scripts/SnowFloor.cs)、[`SnowWalker.cs`](Assets/ComputeBasics/Scripts/SnowWalker.cs)
+- シェーダー：[`SnowFloor.compute`](Assets/ComputeBasics/Shaders/SnowFloor.compute)、[`SnowFloor.shader`](Assets/ComputeBasics/Shaders/SnowFloor.shader)
 
 ## 鏡とガラスの粉砕
 

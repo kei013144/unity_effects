@@ -38,6 +38,7 @@ All footage is rendered in Unity. Select an image to play the 1920-pixel-wide, 6
 - [Getting Started](#getting-started)
 - [Kick and Glass Shatter](#kick-and-glass-shatter)
 - [Wind-Blown Grassland](#wind-blown-grassland)
+- [Snow Footprints](#snow-footprints)
 - [Mirror and Glass Shatter](#mirror-and-glass-shatter)
 - [Storm](#storm)
 - [Sand and Wind](#sand-and-wind)
@@ -66,12 +67,13 @@ On a GPU without ray tracing, the project is designed to draw without the reflec
 ## Getting Started
 
 1. Clone the repository and open it from Unity Hub with 6000.7.1f1.
-2. Open a scene in `Assets/CharacterStage/Scenes/` and press Play. `Grassland` is in `Assets/Grassland/Scenes/`.
+2. Open a scene in `Assets/CharacterStage/Scenes/` and press Play. `Grassland` is in `Assets/Grassland/Scenes/` and `SnowFloor` is in `Assets/ComputeBasics/Scenes/`.
 
 | Scene | Content |
 | --- | --- |
 | `UnityChanGlassKick` | A kick that shatters glass and mirrors |
 | `Grassland` | Wind-blown grass at sunset |
+| `SnowFloor` | Footprints in snow |
 | `UnityChanGlass` | Shattering mirrors and glass |
 | `UnityChanStorm` | Rain, lightning and water |
 | `UnityChanSandWind` | Sand blown away by wind |
@@ -139,6 +141,33 @@ for (uint level = _Level; level > 0u; level--)
 
 - C#: [`GrassField.cs`](Assets/Grassland/Scripts/GrassField.cs), [`CharacterWind.cs`](Assets/Grassland/Scripts/CharacterWind.cs), [`HillShape.cs`](Assets/Grassland/Scripts/HillShape.cs), [`SunsetSky.cs`](Assets/Grassland/Scripts/SunsetSky.cs), [`GrassCameraPath.cs`](Assets/Grassland/Scripts/GrassCameraPath.cs)
 - Shaders: [`GrassField.compute`](Assets/Grassland/Shaders/GrassField.compute), [`GrassBlade.hlsl`](Assets/Grassland/Shaders/GrassBlade.hlsl), [`GrassBlade.shader`](Assets/Grassland/Shaders/GrassBlade.shader), [`Grassland.hlsl`](Assets/Grassland/Shaders/Grassland.hlsl)
+
+## Snow Footprints
+
+[![Walking on snow leaves a footprint at every step](Media/snow.webp)](https://kei013144.github.io/unity_effects/#snow)
+
+Snow that sinks where the character walks. The floor texture stores the snow height instead of a color, and the surface moves to that height.
+
+**Pressing**: Snow above the sole is lowered to the height of the sole. A pixel changes only when it gets lower, so a shallow step never fills a deep print. The displaced snow is raised along the edge.
+
+```hlsl
+// Write only when the snow gets lower
+_Snow[id.xy] = min(snow, lerp(sole, _Depth + 0.05, wall));
+```
+
+**Foot contact**: A foot presses only while it is low and nearly still. Pressing while the foot swings forward would leave a groove instead of footprints.
+
+**Shade**: Each pixel takes 24 steps toward the sun and is shaded when the snow on the way is higher. Deeper snow is tinted blue.
+
+| Setting | Value | Details |
+| --- | --- | --- |
+| `Size` | 2,048 | Pixels per side of the height texture |
+| `Width` | 7 m | Side of the area that keeps footprints |
+| `Depth` | 0.075 m | Height of the untouched snow |
+| `Land Speed` | 0.8 m/s | Speed below which a foot counts as still |
+
+- C#: [`SnowFloor.cs`](Assets/ComputeBasics/Scripts/SnowFloor.cs), [`SnowWalker.cs`](Assets/ComputeBasics/Scripts/SnowWalker.cs)
+- Shaders: [`SnowFloor.compute`](Assets/ComputeBasics/Shaders/SnowFloor.compute), [`SnowFloor.shader`](Assets/ComputeBasics/Shaders/SnowFloor.shader)
 
 ## Mirror and Glass Shatter
 
