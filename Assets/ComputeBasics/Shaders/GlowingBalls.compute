@@ -1,0 +1,33 @@
+#pragma kernel Draw
+
+// Ball.cs と、項目の順番と型を合わせる
+struct Ball
+{
+    float2 position;
+    float radius;
+    float3 color;
+};
+
+// 読むだけなので RW は付けない
+StructuredBuffer<Ball> _Balls;
+uint _BallCount;
+
+RWTexture2D<float4> _Result;
+int _Size;
+
+// 1画素分の仕事。すべての球からの光を足す
+[numthreads(8, 8, 1)]
+void Draw(uint3 id : SV_DispatchThreadID)
+{
+    float2 position = (id.xy + 0.5) / _Size;
+    float3 light = 0.0;
+    for (uint i = 0; i < _BallCount; i++)
+    {
+        Ball ball = _Balls[i];
+        float2 offset = position - ball.position;
+        light += ball.color * ball.radius * ball.radius / max(dot(offset, offset), 0.00001);
+    }
+
+    // 明るすぎる所を 1 に近づけ、色が飛ばないようにする
+    _Result[id.xy] = float4(light / (light + 1.0), 1.0);
+}

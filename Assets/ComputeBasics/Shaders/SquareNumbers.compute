@@ -1,0 +1,12 @@
+#pragma kernel Square
+
+// C# の配列に当たるもの。RW が付くと書き込める
+RWStructuredBuffer<int> _Numbers;
+uint _Count;
+
+[numthreads(64, 1, 1)]
+void Square(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x < _Count)
+        _Numbers[id.x] = _Numbers[id.x] * _Numbers[id.x];
+}
