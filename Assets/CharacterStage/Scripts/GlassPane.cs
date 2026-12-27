@@ -20,6 +20,7 @@ namespace UnityEffects.CharacterStage
 
         private static readonly int s_isMirrorId = Shader.PropertyToID("_IsMirror");
         private static readonly int s_thicknessId = Shader.PropertyToID("_Thickness");
+        private static readonly int s_skipDepthId = Shader.PropertyToID("_SkipDepth");
         private static readonly int s_crackedId = Shader.PropertyToID("_Cracked");
 
         #endregion
@@ -34,6 +35,9 @@ namespace UnityEffects.CharacterStage
 
         [Tooltip("オンで鏡、オフで透明なガラス")]
         [SerializeField] private bool m_isMirror;
+
+        [Tooltip("オンにすると、割れる前の板はピントの計算から外れ、板越しの体がぼけない")]
+        [SerializeField] private bool m_isFocusThrough;
 
         [Tooltip("板の幅と高さ（メートル）")]
         [SerializeField] private Vector2 m_size = new(1.5f, 2.7f);
@@ -60,6 +64,7 @@ namespace UnityEffects.CharacterStage
         private Material m_shardMaterial;
         private GameObject m_intact;
         private System.Random m_random;
+        private Vector4[] m_edges;
 
         #endregion
 
@@ -69,10 +74,13 @@ namespace UnityEffects.CharacterStage
             m_random = new System.Random(transform.GetSiblingIndex() + 31);
             m_intactMaterial = CreateMaterial(0f);
             m_shardMaterial = CreateMaterial(1f);
+            m_intactMaterial.SetFloat(s_skipDepthId, m_isFocusThrough ? 1f : 0f);
 
             m_intact = CreatePiece(PaneFracture.Split(m_size, m_impact, 1, m_random)[0], m_intactMaterial);
             m_stageRayTracing.AddPiece(m_intact.GetComponent<Renderer>(), Part);
-            foreach (List<Vector2> polygon in PaneFracture.Split(m_size, m_impact, m_pieceCount, m_random))
+            List<List<Vector2>> polygons = PaneFracture.Split(m_size, m_impact, m_pieceCount, m_random);
+            m_edges = CreateEdges(polygons);
+            foreach (List<Vector2> polygon in polygons)
             {
                 GameObject piece = CreatePiece(polygon, m_shardMaterial);
                 piece.SetActive(false);
@@ -99,6 +107,16 @@ namespace UnityEffects.CharacterStage
             Destroy(m_intactMaterial);
             Destroy(m_shardMaterial);
         }
+
+        /// <summary>
+        /// 割れ目の線。2つで1本、ワールド座標。火花を出す場所に使う
+        /// </summary>
+        public Vector4[] Edges => m_edges;
+
+        /// <summary>
+        /// 衝撃が当たる場所（ワールド座標）
+        /// </summary>
+        public Vector3 ImpactPosition => transform.TransformPoint(m_impact);
 
         private uint Part => m_isMirror ? k_mirrorPart : k_glassPart;
 
@@ -154,6 +172,21 @@ namespace UnityEffects.CharacterStage
                 shard.transform.position = moved;
                 shard.position = moved;
             }
+        }
+
+        private Vector4[] CreateEdges(List<List<Vector2>> polygons)
+        {
+            List<Vector4> edges = new();
+            foreach (List<Vector2> polygon in polygons)
+            {
+                for (int i = 0; i < polygon.Count; i++)
+                {
+                    edges.Add(transform.TransformPoint(polygon[i]));
+                    edges.Add(transform.TransformPoint(polygon[(i + 1) % polygon.Count]));
+                }
+            }
+
+            return edges.ToArray();
         }
 
         private float Range(float minimum, float maximum) => Mathf.Lerp(minimum, maximum, (float)m_random.NextDouble());

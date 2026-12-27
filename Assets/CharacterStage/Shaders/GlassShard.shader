@@ -11,6 +11,9 @@ Shader "UnityEffects/GlassShard"
 
         // 1 でひびが入った状態。割れるまで縁の傾きを隠しておく
         _Cracked("Cracked", Range(0, 1)) = 0
+
+        // 1 で奥行きを書かない。ガラス越しに見る主役が、ピントのぼけに巻き込まれるのを防ぐ
+        [Toggle] _SkipDepth("Skip Depth", Float) = 0
     }
 
     SubShader
@@ -27,6 +30,7 @@ Shader "UnityEffects/GlassShard"
             float _BevelTilt; \
             float _Dispersion; \
             float _Cracked; \
+            float _SkipDepth; \
             CBUFFER_END
         ENDHLSL
 
@@ -173,6 +177,7 @@ Shader "UnityEffects/GlassShard"
 
             half4 Frag(Varyings input) : SV_Target
             {
+                clip(0.5 - _SkipDepth);
                 return half4(normalize(input.normalWS), 0.0);
             }
             ENDHLSL
