@@ -29,5 +29,8 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/SandDissolve/Scenes/SandDissolve.unity
     guid: 99d40e6f8ccc8984a87fd3289934b420
+  - enabled: 1
+    path: Assets/Grassland/Scenes/Grassland.unity
+    guid: eac130d87248c474eb7648e75f60fb43
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
