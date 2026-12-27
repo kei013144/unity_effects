@@ -37,10 +37,11 @@ function Save-Frames([string]$folder, [string]$scene, [string]$seconds, [string[
 # start と count は使う絵の番号と枚数、poster は静止画にする絵の番号
 function Save-Video([string]$name, [int]$start, [int]$count, [int]$quality, [int]$poster, [string]$maxRate = "16M") {
     $source = @("-y", "-loglevel", "error", "-framerate", "60", "-start_number", $start, "-i", "$frames/$name/%04d.jpg", "-frames:v")
-    $webpCount = [int][Math]::Floor($count * 25 / 60)
-    ffmpeg @source $webpCount -vf "fps=25,scale=880:-2:flags=lanczos" -c:v libwebp_anim -quality $quality -compression_level 6 -loop 0 "$Output/$name.webp"
+    $webpCount = [int][Math]::Floor($count * 30 / 60)
+    ffmpeg @source $webpCount -vf "fps=30,scale=880:-2:flags=lanczos" -c:v libwebp_anim -quality $quality -compression_level 6 -loop 0 "$Output/$name.webp"
     if ($LASTEXITCODE -ne 0) { throw "WebP の作成に失敗: $name" }
-    ffmpeg @source $count -c:v libx264 -preset slow -crf 22 -maxrate $maxRate -bufsize 32M -pix_fmt yuv420p -movflags +faststart "$Output/$name.mp4"
+    # コマごとの画質をそろえる。既定の設定では画質が数コマおきに変わり、待機のような小さい動きがかくついて見える
+    ffmpeg @source $count -c:v libx264 -preset slow -crf 20 -bf 0 -x264-params "ipratio=1.1:aq-mode=3" -maxrate $maxRate -bufsize 32M -pix_fmt yuv420p -movflags +faststart "$Output/$name.mp4"
     if ($LASTEXITCODE -ne 0) { throw "MP4 の作成に失敗: $name" }
     ffmpeg -y -loglevel error -i ("$frames/$name/{0:D4}.jpg" -f $poster) -vf scale=1280:-2 -q:v 4 "$Output/${name}_poster.jpg"
     if ($LASTEXITCODE -ne 0) { throw "静止画の作成に失敗: $name" }
@@ -55,7 +56,7 @@ foreach ($item in $Name) {
         }
         "glass" {
             Save-Frames glass UnityChanGlass 30 "-captureQuality", "video", "-captureSize", "1920,816"
-            Save-Video glass 24 1776 55 1000 "10M"
+            Save-Video glass 24 1776 42 1000 "10M"
         }
         "snow" {
             Save-Frames snow "Assets/ComputeBasics/Scenes/SnowFloor" 14 $wide

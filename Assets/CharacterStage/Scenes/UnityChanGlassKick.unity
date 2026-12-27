@@ -984,10 +984,10 @@ MonoBehaviour:
   m_cues:
   - Seconds: 3.75
     State: WAIT04
-    FadeSeconds: 0.2
-  - Seconds: 6.9
+    FadeSeconds: 0.3
+  - Seconds: 8.85
     State: Idle
-    FadeSeconds: 0.5
+    FadeSeconds: 0.6
 --- !u!4 &1799449792
 Transform:
   m_ObjectHideFlags: 0
