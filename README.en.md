@@ -11,11 +11,12 @@
 A collection of real-time character effects built with Unity 6.7 LTS and URP.
 The work centers on physics in compute shaders and inline ray tracing.
 
-[![Mirrors and glass shatter, and the camera flies through the shards in slow motion](Media/glass.webp)](https://kei013144.github.io/unity_effects/#glass)
+[![A roundhouse kick shatters the glass, throwing sparks and shards](Media/glass_kick.webp)](https://kei013144.github.io/unity_effects/#glass_kick)
 
 All footage is rendered in Unity. Select an image to play the 1920-pixel-wide, 60 fps video on the [showcase page](https://kei013144.github.io/unity_effects/).
 
-- Ray tracing that follows up to 7 reflections and refractions between mirrors and glass, so each of the 880 shards shows its surroundings
+- Sparks and glass dust emitted along the cracks, up to 32,768 particles in a compute shader
+- Ray tracing that follows up to 7 reflections and refractions between mirrors and glass, so each of up to 1,030 shards shows its surroundings
 - A 1024 × 1024 water surface driven by the wave equation, with caustics from refracted light
 - One ray per raindrop decides whether it splashes on the body or on the water
 - Lightning is treated as a line light, with ray-traced body shadows and reflections on the water
@@ -34,6 +35,7 @@ All footage is rendered in Unity. Select an image to play the 1920-pixel-wide, 6
 
 - [Requirements](#requirements)
 - [Getting Started](#getting-started)
+- [Kick and Glass Shatter](#kick-and-glass-shatter)
 - [Mirror and Glass Shatter](#mirror-and-glass-shatter)
 - [Storm](#storm)
 - [Sand and Wind](#sand-and-wind)
@@ -66,6 +68,7 @@ On a GPU without ray tracing, the project is designed to draw without the reflec
 
 | Scene | Content |
 | --- | --- |
+| `UnityChanGlassKick` | A kick that shatters glass and mirrors |
 | `UnityChanGlass` | Shattering mirrors and glass |
 | `UnityChanStorm` | Rain, lightning and water |
 | `UnityChanSandWind` | Sand blown away by wind |
@@ -75,7 +78,34 @@ On a GPU without ray tracing, the project is designed to draw without the reflec
 
 Each effect is a self-contained component on the character. Code comments and Inspector tooltips are written in Japanese.
 
+## Kick and Glass Shatter
+
+A 10-second sequence. The mirrors behind the character collapse one after another while she stands idle, then a roundhouse kick breaks the glass in front and all remaining mirrors at once.
+
+**Playback speed**: playback drops to 0.15× for about 0.6 seconds around the impact, then snaps back to normal speed once the glass has cracked. The remaining mirrors break at that moment, so the tension is released all at once.
+
+**Sparks and glass dust**: the crack lines of each pane are sent to the GPU, and particles are emitted along them. They fly faster near the point of impact and bounce off the floor. Dust flakes spin and flash only when they face the light.
+
+```hlsl
+// Pick a point on a crack line. Particles near the impact are thrown harder
+particle.position = lerp(_Edges[edge * 2].xyz, _Edges[edge * 2 + 1].xyz, r2);
+power = 0.25 + exp(-distance(particle.position, _Origin) * 1.6);
+```
+
+| Setting | Value | Description |
+| --- | --- | --- |
+| `Sparks Per Pane` | 900 | Sparks from the cracks of one pane. The same number of dust flakes is added |
+| `Kick Seconds` | 5.32 s | Time of the impact |
+| `Piece Count` | 150 | Shards of the front pane. The other eight use 110 |
+
+- C#: [`ImpactParticles.cs`](Assets/CharacterStage/Scripts/ImpactParticles.cs), [`GlassDirector.cs`](Assets/CharacterStage/Scripts/GlassDirector.cs)
+- Shaders: [`ImpactParticles.compute`](Assets/CharacterStage/Shaders/ImpactParticles.compute), [`ImpactParticles.shader`](Assets/CharacterStage/Shaders/ImpactParticles.shader)
+
+The mirrors and glass are drawn as described in the next section.
+
 ## Mirror and Glass Shatter
+
+[![Mirrors and glass shatter, and the camera flies through the shards in slow motion](Media/glass.webp)](https://kei013144.github.io/unity_effects/#glass)
 
 A 30-second sequence with the character surrounded by six mirrors and two panes of glass. When they break, playback slows to 0.02×, and a single uncut camera move circles the character three times through the shards.
 
@@ -111,7 +141,7 @@ seen.b = TraceThrough(position, view, normal, flatNormal, 1.52 + _Dispersion, di
 
 [![Time stops in a thunderstorm while the camera orbits the character](Media/storm.webp)](https://kei013144.github.io/unity_effects/#storm)
 
-A 14-second sequence that combines rain, lightning, water and a wet character. It has four shots. At the second strike, time almost stops and only the camera moves around the character.
+A 14-second sequence that combines rain, lightning, water and a wet character running through the rain. It has four shots. At the second strike, time almost stops and only the camera moves around the character.
 
 **Water**: an 8 m square is divided into 1024 × 1024 cells, and the wave equation is solved in steps of 1/240 s. Waves reflect off the wall and the feet, and are absorbed at the other edges.
 
@@ -290,6 +320,9 @@ The grid is computed in the shader without textures. Lines thinner than a pixel 
 
 | Symptom | Cause | Solution |
 | --- | --- | --- |
+| The hands jump about 24 mm each time the idle motion loops | The pose was corrupted in the first few frames of the source clip | Started the clip at frame 4 and matched its start and end |
+| While spinning, the body seen through glass has a different pose | The hip rotation was not passed to the ray tracing copy of the body | Updated the transform of every part each frame |
+| The body looks blurred through clear glass | Focus was computed from the depth of the pane | Stopped the unbroken pane from writing depth |
 | Sharp columns remain in the sand pile | Sand could not flow in under the remaining body | Allowed sand higher than the top of the body to flow in |
 | Sand piles look angular | Sand flowed in only 8 directions | Extended to 16 directions |
 | A wall of sand forms downwind | Sand stopped at the edge of the simulation area | Removed sand that reaches the edge |
@@ -311,7 +344,7 @@ The following design choices keep processing time low.
 The recording and GPU time measurement can be reproduced with the scripts in this repository. Recording uses a fixed frame time, so the result does not depend on the speed of the PC.
 
 ```powershell
-./Tools/capture.ps1 -Name glass
+./Tools/capture.ps1 -Name glass_kick
 ```
 
 Required software, camera settings and measurement steps are described in [`Docs/CAPTURE.md`](Docs/CAPTURE.md) (Japanese).
