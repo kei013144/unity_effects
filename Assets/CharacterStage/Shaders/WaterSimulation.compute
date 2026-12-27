@@ -1,0 +1,174 @@
+#pragma kernel AddRipples
+#pragma kernel Propagate
+#pragma kernel ClearPhotons
+#pragma kernel CastCaustics
+#pragma kernel Resolve
+
+// 水面を格子に分け、波の伝わり方と、水底に集まる光を計算する
+#define MAX_RIPPLES 32
+#define MAX_OBSTACLES 4
+
+// 光の量を整数で足し合わせるための倍率。複数のスレッドが同時に足せるのは整数だけ
+#define PHOTON_SCALE 256.0
+
+// x = 水面の高さ（メートル）、y = 上下の速さ
+Texture2D<float2> _Water;
+RWTexture2D<float2> _WaterRW;
+RWStructuredBuffer<int> _Photons;
+
+// 雨粒が水面を動かした量。Rainfall.compute が書き込む
+RWStructuredBuffer<int> _Impulses;
+#define IMPULSE_SCALE 1000000.0
+
+// xy = 水面の傾き、z = 高さ、w = 水底の明るさ（波が無ければ 1）
+RWTexture2D<float4> _WaterSurfaceRW;
+
+// xy = 位置、z = 深さ、w = 半径
+float4 _Ripples[MAX_RIPPLES];
+int _RippleCount;
+
+// xy = 足の位置、z = 半径
+float4 _Obstacles[MAX_OBSTACLES];
+int _ObstacleCount;
+
+float2 _WaterOrigin;
+float _WaterCellSize;
+int _WaterGridSize;
+float _WaterDepth;
+float _WaveSpeed;
+float _Damping;
+float _StepSeconds;
+float3 _LightTravel;
+
+float2 GetWorldXz(int2 cell)
+{
+    return _WaterOrigin + (cell + 0.5) * _WaterCellSize;
+}
+
+bool IsInsideObstacle(int2 cell)
+{
+    float2 xz = GetWorldXz(cell);
+    for (int i = 0; i < _ObstacleCount; i++)
+    {
+        float2 offset = xz - _Obstacles[i].xy;
+        if (dot(offset, offset) < _Obstacles[i].z * _Obstacles[i].z)
+            return true;
+    }
+
+    return false;
+}
+
+// 水滴が落ちた所をへこませ、その周りを盛り上げる。へこんだ分と盛り上がった分は同じ体積になる
+[numthreads(8, 8, 1)]
+void AddRipples(uint3 id : SV_DispatchThreadID)
+{
+    float2 xz = GetWorldXz(id.xy);
+    float height = 0.0;
+    for (int i = 0; i < _RippleCount; i++)
+    {
+        float2 offset = (xz - _Ripples[i].xy) / _Ripples[i].w;
+        float squared = dot(offset, offset);
+        height -= _Ripples[i].z * (1.0 - squared) * exp(-squared);
+    }
+
+    int index = id.y * _WaterGridSize + id.x;
+    height += _Impulses[index] / IMPULSE_SCALE;
+    _Impulses[index] = 0;
+    _WaterRW[id.xy] = _WaterRW[id.xy] + float2(height, 0.0);
+}
+
+// 隣の高さ。壁と足では波が跳ね返るので、自分と同じ高さとみなす
+float GetNeighborHeight(int2 cell, float selfHeight)
+{
+    if (any(cell < 0) || any(cell >= _WaterGridSize) || IsInsideObstacle(cell))
+        return selfHeight;
+
+    return _Water[cell].x;
+}
+
+// 波動方程式を1刻み進める。周りの平均より低い所は上へ、高い所は下へ引っ張られる
+[numthreads(8, 8, 1)]
+void Propagate(uint3 id : SV_DispatchThreadID)
+{
+    int2 cell = id.xy;
+    if (IsInsideObstacle(cell))
+    {
+        _WaterRW[cell] = 0.0;
+        return;
+    }
+
+    float2 water = _Water[cell];
+
+    // 斜めの隣も重みを変えて使う。縦横だけだと波の輪が四角くなる
+    float sides = GetNeighborHeight(cell + int2(1, 0), water.x) + GetNeighborHeight(cell + int2(-1, 0), water.x)
+        + GetNeighborHeight(cell + int2(0, 1), water.x) + GetNeighborHeight(cell + int2(0, -1), water.x);
+    float corners = GetNeighborHeight(cell + int2(1, 1), water.x) + GetNeighborHeight(cell + int2(-1, 1), water.x)
+        + GetNeighborHeight(cell + int2(1, -1), water.x) + GetNeighborHeight(cell + int2(-1, -1), water.x);
+    float curvature = (sides * 4.0 + corners - water.x * 20.0) / (6.0 * _WaterCellSize * _WaterCellSize);
+
+    water.y += _WaveSpeed * _WaveSpeed * curvature * _StepSeconds;
+
+    // 奥（壁）以外の端では波を弱める。急に止めると、見えない壁で跳ね返ってしまう
+    float edge = min(min(cell.x, _WaterGridSize - 1 - cell.x), cell.y) * _WaterCellSize;
+    float absorb = saturate(1.0 - edge / 0.6);
+    water.y *= exp(-(_Damping + absorb * absorb * 12.0) * _StepSeconds);
+    water.x = (water.x + water.y * _StepSeconds) * exp(-absorb * absorb * 6.0 * _StepSeconds);
+    _WaterRW[cell] = water;
+}
+
+float2 GetSlope(int2 cell)
+{
+    int2 low = max(cell - 1, 0);
+    int2 high = min(cell + 1, _WaterGridSize - 1);
+    return float2(_Water[int2(high.x, cell.y)].x - _Water[int2(low.x, cell.y)].x,
+        _Water[int2(cell.x, high.y)].x - _Water[int2(cell.x, low.y)].x) / (2.0 * _WaterCellSize);
+}
+
+void AddPhoton(int2 cell, float amount)
+{
+    if (all(cell >= 0) && all(cell < _WaterGridSize))
+        InterlockedAdd(_Photons[cell.y * _WaterGridSize + cell.x], (int)(amount * PHOTON_SCALE + 0.5));
+}
+
+[numthreads(64, 16, 1)]
+void ClearPhotons(uint3 id : SV_DispatchThreadID)
+{
+    _Photons[id.y * _WaterGridSize + id.x] = 0;
+}
+
+// 水面の1マスに1粒ずつ光を通し、屈折して水底のどこへ届くかを数える。光が集まった所が網目模様になる
+[numthreads(8, 8, 1)]
+void CastCaustics(uint3 id : SV_DispatchThreadID)
+{
+    float2 slope = GetSlope(id.xy);
+    float3 normal = normalize(float3(-slope.x, 1.0, -slope.y));
+    float3 travel = refract(_LightTravel, normal, 1.0 / 1.333);
+    float3 flatTravel = refract(_LightTravel, float3(0.0, 1.0, 0.0), 1.0 / 1.333);
+
+    // 波が無いときの落ちる先からのずれだけを使う。ずれが 0 なら真下のマスに1粒ずつ入る
+    float2 shift = travel.xz / -travel.y * (_WaterDepth + _Water[id.xy].x) - flatTravel.xz / -flatTravel.y * _WaterDepth;
+    float2 landing = id.xy + shift / _WaterCellSize;
+    int2 cell = (int2)floor(landing);
+    float2 weight = landing - cell;
+    AddPhoton(cell, (1.0 - weight.x) * (1.0 - weight.y));
+    AddPhoton(cell + int2(1, 0), weight.x * (1.0 - weight.y));
+    AddPhoton(cell + int2(0, 1), (1.0 - weight.x) * weight.y);
+    AddPhoton(cell + int2(1, 1), weight.x * weight.y);
+}
+
+int LoadPhotons(int2 cell)
+{
+    cell = clamp(cell, 1, _WaterGridSize - 2);
+    return _Photons[cell.y * _WaterGridSize + cell.x];
+}
+
+// 描画で使う傾き、高さ、水底の明るさを1枚にまとめる
+[numthreads(8, 8, 1)]
+void Resolve(uint3 id : SV_DispatchThreadID)
+{
+    int2 cell = id.xy;
+    float light = LoadPhotons(cell) * 4.0;
+    light += (LoadPhotons(cell + int2(1, 0)) + LoadPhotons(cell + int2(-1, 0)) + LoadPhotons(cell + int2(0, 1)) + LoadPhotons(cell + int2(0, -1))) * 2.0;
+    light += LoadPhotons(cell + int2(1, 1)) + LoadPhotons(cell + int2(-1, 1)) + LoadPhotons(cell + int2(1, -1)) + LoadPhotons(cell + int2(-1, -1));
+    _WaterSurfaceRW[cell] = float4(GetSlope(cell), _Water[cell].x, light / (16.0 * PHOTON_SCALE));
+}
