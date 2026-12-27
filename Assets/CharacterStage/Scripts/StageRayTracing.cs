@@ -147,6 +147,10 @@ namespace UnityEffects.CharacterStage
             if (!isRayTraced)
                 return;
 
+            // 骨で動く部位も、基準の骨が回ると位置と向きが変わる。渡さないと、映り込みだけ別の姿勢になる
+            foreach (Renderer part in m_bodyParts)
+                m_accelStruct.UpdateInstanceTransform(part);
+
             foreach (Renderer piece in m_debris)
                 m_accelStruct.UpdateInstanceTransform(piece);
 
