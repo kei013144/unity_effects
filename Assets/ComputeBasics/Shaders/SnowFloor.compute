@@ -1,0 +1,63 @@
+#pragma kernel Press
+
+// 雪の高さ（メートル）を入れた画像。前に踏んだ跡が残っていて、その上から押していく
+RWTexture2D<float> _Snow;
+int _Size;
+
+// 床の1辺の長さと、踏む前の雪の高さ（メートル）
+float _Width;
+float _Depth;
+
+// かかとと、つま先。xy が床の上の位置、z が足の裏の高さ（メートル）
+float3 _Heel;
+float3 _Toe;
+float _Radius;
+
+// 場所ごとに決まった、0 〜 1 のばらばらな値を返す
+float Random(float2 cell)
+{
+    return frac(sin(dot(cell, float2(12.9898, 78.233))) * 43758.5453);
+}
+
+// ばらばらな値の間をなめらかにつなぐ
+float Noise(float2 p)
+{
+    float2 cell = floor(p);
+    float2 t = frac(p);
+    t = t * t * (3.0 - 2.0 * t);
+    float bottom = lerp(Random(cell), Random(cell + float2(1, 0)), t.x);
+    float top = lerp(Random(cell + float2(0, 1)), Random(cell + float2(1, 1)), t.x);
+    return lerp(bottom, top, t.y);
+}
+
+// 1画素分の仕事。足の下なら、足の裏の高さまで雪を押し下げる
+[numthreads(8, 8, 1)]
+void Press(uint3 id : SV_DispatchThreadID)
+{
+    float2 position = (id.xy + 0.5) / _Size * _Width;
+
+    // かかとからつま先までの線に、一番近い点を探す。そこからの距離で足の形になる
+    float2 foot = _Toe.xy - _Heel.xy;
+    float along = saturate(dot(position - _Heel.xy, foot) / dot(foot, foot));
+    float distance = length(position - _Heel.xy - foot * along) - _Radius;
+
+    // ふちを少しくずす
+    distance += (Noise(position * 45.0) - 0.5) * 0.010;
+
+    // 足の裏が雪より高い間は、何もしない
+    float sole = max(lerp(_Heel.z, _Toe.z, along), 0.012);
+    if (distance > 0.12 || sole >= _Depth)
+        return;
+
+    float snow = _Snow[id.xy];
+
+    // まだ踏んでいない所だけ、押しのけた雪で盛り上げる
+    float sink = 1.0 - sole / _Depth;
+    float ridge = exp(-pow((distance - 0.045) / 0.022, 2.0)) * (0.4 + Noise(position * 22.0));
+    if (snow >= _Depth)
+        snow = max(snow, _Depth + 0.020 * sink * ridge);
+
+    // 前より低くなるときだけ書き換える。もう一度浅く踏んでも、深い跡は埋まらない
+    float wall = smoothstep(0.0, 0.035, distance);
+    _Snow[id.xy] = min(snow, lerp(sole, _Depth + 0.05, wall));
+}
