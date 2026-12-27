@@ -1,0 +1,16 @@
+#pragma kernel CopyNormals
+
+// 骨で変形したあとの法線を、部位ごとの頂点バッファから1本のバッファへ集める
+ByteAddressBuffer _SkinnedVertices;
+RWStructuredBuffer<float3> _BodyNormalsRW;
+uint _VertexCount;
+uint _FirstVertex;
+uint _VertexStride;
+uint _NormalOffset;
+
+[numthreads(64, 1, 1)]
+void CopyNormals(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x < _VertexCount)
+        _BodyNormalsRW[_FirstVertex + id.x] = asfloat(_SkinnedVertices.Load3(id.x * _VertexStride + _NormalOffset));
+}
