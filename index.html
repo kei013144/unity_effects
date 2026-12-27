@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>unity_effects</title>
+  <meta name="description" content="Unity 6.7 LTS と URP で制作した、リアルタイムのキャラクターエフェクト集">
+  <meta property="og:title" content="unity_effects">
+  <meta property="og:description" content="Unity 6.7 LTS と URP で制作した、リアルタイムのキャラクターエフェクト集">
+  <meta property="og:image" content="https://kei013144.github.io/unity_effects/Media/storm_poster.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #0b0c10; color: #e4e6ec; font: 16px/1.8 "Segoe UI", "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif; }
+    header, section, footer { max-width: 1280px; margin: 0 auto; padding: 0 24px; }
+    header { padding-top: 56px; padding-bottom: 32px; }
+    h1 { margin: 0 0 8px; font-size: 28px; font-weight: 600; }
+    p { margin: 0; }
+    a { color: #8fb8ff; text-underline-offset: 4px; }
+    a:focus-visible { outline: 2px solid #8fb8ff; outline-offset: 4px; }
+    header a { display: inline-block; margin-top: 16px; }
+    section { padding-bottom: 72px; scroll-margin-top: 16px; }
+    video { display: block; width: 100%; height: auto; background: #000; }
+    .text { padding-top: 20px; }
+    h2 { margin: 0 0 4px; font-size: 21px; font-weight: 600; }
+    h2 span { margin-left: 8px; font-size: 14px; font-weight: 400; color: #9a9fad; }
+    .spec { margin: 4px 0 8px; font-size: 14px; color: #9a9fad; }
+    footer { padding-top: 24px; padding-bottom: 56px; font-size: 14px; color: #9a9fad; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>unity_effects</h1>
+    <p>Unity 6.7 LTS と URP で制作した、リアルタイムのキャラクターエフェクト集です。</p>
+    <a href="https://github.com/kei013144/unity_effects">ソースコードと解説（GitHub）</a>
+  </header>
+  <main>
+    <section id="storm">
+      <video src="Media/storm.mp4" poster="Media/storm_poster.jpg" width="1920" height="816" muted loop playsinline controls preload="none" aria-label="嵐の映像"></video>
+      <div class="text">
+        <h2>嵐 <span lang="en">Storm</span></h2>
+        <p>雨、落雷、水面、濡れた体。2 回目の落雷で時間がほぼ止まり、カメラだけが回り込みます。</p>
+        <p class="spec">波動方程式 1024 × 1024 ／ 雨粒 12,288 ／ レイトレーシングによる影と映り込み</p>
+        <a href="https://github.com/kei013144/unity_effects#嵐の表現">実装の説明</a>
+      </div>
+    </section>
+
+    <section id="sand_wind">
+      <video src="Media/sand_wind.mp4" poster="Media/sand_wind_poster.jpg" width="1920" height="1080" muted loop playsinline controls preload="none" aria-label="砂と風の映像"></video>
+      <div class="text">
+        <h2>砂と風 <span lang="en">Sand and Wind</span></h2>
+        <p>風上から体が削れ、積もった砂も突風で再び舞い上がります。</p>
+        <p class="spec">GPU 粒子 524,288 ／ 速度差に比例する風の力</p>
+        <a href="https://github.com/kei013144/unity_effects#砂と風">実装の説明</a>
+      </div>
+    </section>
+
+    <section id="sand_pile">
+      <video src="Media/sand_pile.mp4" poster="Media/sand_pile_poster.jpg" width="1920" height="1080" muted loop playsinline controls preload="none" aria-label="砂の崩落と堆積の映像"></video>
+      <div class="text">
+        <h2>砂の崩落と堆積 <span lang="en">Sand Collapse and Piling</span></h2>
+        <p>体が砂になって崩れ、元の色を残したまま山になります。</p>
+        <p class="spec">安息角 34° / 30° ／ 高さマップ 256 × 256</p>
+        <a href="https://github.com/kei013144/unity_effects#砂の崩落と堆積">実装の説明</a>
+      </div>
+    </section>
+
+    <section id="rebuild">
+      <video src="Media/rebuild.mp4" poster="Media/rebuild_poster.jpg" width="1920" height="1080" muted loop playsinline controls preload="none" aria-label="レーザーによる分解と再構築の映像"></video>
+      <div class="text">
+        <h2>レーザーによる分解と再構築 <span lang="en">Laser Disassembly and Rebuild</span></h2>
+        <p>レーザーが通過した高さから立方体に分かれ、足元から元に戻ります。</p>
+        <p class="spec">状態を持たない頂点計算 ／ 1 ピクセル 10 本のシャドウレイ</p>
+        <a href="https://github.com/kei013144/unity_effects#レーザーによる分解と再構築">実装の説明</a>
+      </div>
+    </section>
+
+    <section id="freeze">
+      <video src="Media/freeze.mp4" poster="Media/freeze_poster.jpg" width="1920" height="1080" muted loop playsinline controls preload="none" aria-label="凍結と粉砕の映像"></video>
+      <div class="text">
+        <h2>凍結と粉砕 <span lang="en">Freeze and Shatter</span></h2>
+        <p>足元から凍り、厚みのある氷の破片に割れて床へ散らばります。</p>
+        <p class="spec">ボロノイ分割 160 ／ 剛体シミュレーション</p>
+        <a href="https://github.com/kei013144/unity_effects#凍結と粉砕">実装の説明</a>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <p>© Unity Technologies Japan/UCL</p>
+    <p>ユニティちゃんの素材は、<a href="http://unity-chan.com/download/license.html">ユニティちゃんライセンス</a>で提供されています。個人による二次創作であり、公式の製品ではありません。</p>
+  </footer>
+  <script>
+    // 画面に入った映像だけを再生する。動きを減らす設定の人には自動再生しない
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const observer = new IntersectionObserver(entries => {
+        for (const { target, isIntersecting } of entries)
+          isIntersecting ? target.play().catch(() => {}) : target.pause();
+      }, { threshold: 0.5 });
+      document.querySelectorAll("video").forEach(video => observer.observe(video));
+    }
+  </script>
+</body>
+</html>
