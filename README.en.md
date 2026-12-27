@@ -11,10 +11,11 @@
 A collection of real-time character effects built with Unity 6.7 LTS and URP.
 The work centers on physics in compute shaders and inline ray tracing.
 
-[![Time stops in a thunderstorm while the camera orbits the character](Media/storm.webp)](https://kei013144.github.io/unity_effects/#storm)
+[![Mirrors and glass shatter, and the camera flies through the shards in slow motion](Media/glass.webp)](https://kei013144.github.io/unity_effects/#glass)
 
 All footage is rendered in Unity. Select an image to play the 1920-pixel-wide, 60 fps video on the [showcase page](https://kei013144.github.io/unity_effects/).
 
+- Ray tracing that follows up to 7 reflections and refractions between mirrors and glass, so each of the 880 shards shows its surroundings
 - A 1024 × 1024 water surface driven by the wave equation, with caustics from refracted light
 - One ray per raindrop decides whether it splashes on the body or on the water
 - Lightning is treated as a line light, with ray-traced body shadows and reflections on the water
@@ -33,6 +34,7 @@ All footage is rendered in Unity. Select an image to play the 1920-pixel-wide, 6
 
 - [Requirements](#requirements)
 - [Getting Started](#getting-started)
+- [Mirror and Glass Shatter](#mirror-and-glass-shatter)
 - [Storm](#storm)
 - [Sand and Wind](#sand-and-wind)
 - [Sand Collapse and Piling](#sand-collapse-and-piling)
@@ -64,6 +66,7 @@ On a GPU without ray tracing, the project is designed to draw without the reflec
 
 | Scene | Content |
 | --- | --- |
+| `UnityChanGlass` | Shattering mirrors and glass |
 | `UnityChanStorm` | Rain, lightning and water |
 | `UnityChanSandWind` | Sand blown away by wind |
 | `UnityChanSand` | Sand that collapses and piles up |
@@ -72,7 +75,41 @@ On a GPU without ray tracing, the project is designed to draw without the reflec
 
 Each effect is a self-contained component on the character. Code comments and Inspector tooltips are written in Japanese.
 
+## Mirror and Glass Shatter
+
+A 30-second sequence with the character surrounded by six mirrors and two panes of glass. When they break, playback slows to 0.02×, and a single uncut camera move circles the character three times through the shards.
+
+**Reflections**: a ray from each pixel is reflected by mirrors and refracted by glass, for up to 7 bounces. Facing mirrors show the character repeating into the distance.
+
+**Character color**: a ray hit only returns a triangle index and a position. A lookup table turns the index into UVs and normals, so the face and clothing keep their texture inside the mirrors. A compute shader gathers the skinned normals every frame.
+
+**Glass**: each pane is 8 mm thick and bends light where it enters and where it leaves. Shard edges are treated as beveled, and red, green and blue are traced with separate refractive indices.
+
+```hlsl
+// Blue bends the most. Tracing each color separately gives the edges a rainbow fringe
+seen.r = TraceThrough(position, view, normal, flatNormal, 1.52 - _Dispersion, distance).r;
+seen.g = TraceThrough(position, view, normal, flatNormal, 1.52, distance).g;
+seen.b = TraceThrough(position, view, normal, flatNormal, 1.52 + _Dispersion, distance).b;
+```
+
+**Fracture**: a pane is cut repeatedly along straight lines, with finer pieces near the point of impact. Each shard flies as its own rigid body and is included in the reflections.
+
+**Camera**: angle, distance, height and roll are set at 15 points and joined by a smooth curve. Shards that would block the view are moved aside, so they pass close to the lens.
+
+| Setting | Value | Description |
+| --- | --- | --- |
+| `Piece Count` | 110 | Shards per pane, 880 for all eight |
+| `Thickness` | 0.008 m | Pane thickness |
+| `Burst Speed` | 3 m/s | Speed of the flying shards |
+| `Time Scale` | 0.02 | Playback speed after the break |
+| `Clear Radius` | 0.26 m | Width of the area kept clear along the view |
+
+- C#: [`GlassDirector.cs`](Assets/CharacterStage/Scripts/GlassDirector.cs), [`GlassPane.cs`](Assets/CharacterStage/Scripts/GlassPane.cs), [`PaneFracture.cs`](Assets/CharacterStage/Scripts/PaneFracture.cs), [`BodySurface.cs`](Assets/CharacterStage/Scripts/BodySurface.cs), [`CameraKey.cs`](Assets/CharacterStage/Scripts/CameraKey.cs)
+- Shaders: [`MirrorTrace.hlsl`](Assets/CharacterStage/Shaders/MirrorTrace.hlsl), [`GlassShard.shader`](Assets/CharacterStage/Shaders/GlassShard.shader), [`MirrorRoom.shader`](Assets/CharacterStage/Shaders/MirrorRoom.shader), [`BodyNormals.compute`](Assets/CharacterStage/Shaders/BodyNormals.compute)
+
 ## Storm
+
+[![Time stops in a thunderstorm while the camera orbits the character](Media/storm.webp)](https://kei013144.github.io/unity_effects/#storm)
 
 A 14-second sequence that combines rain, lightning, water and a wet character. It has four shots. At the second strike, time almost stops and only the camera moves around the character.
 
@@ -274,7 +311,7 @@ The following design choices keep processing time low.
 The recording and GPU time measurement can be reproduced with the scripts in this repository. Recording uses a fixed frame time, so the result does not depend on the speed of the PC.
 
 ```powershell
-./Tools/capture.ps1 -Name storm
+./Tools/capture.ps1 -Name glass
 ```
 
 Required software, camera settings and measurement steps are described in [`Docs/CAPTURE.md`](Docs/CAPTURE.md) (Japanese).
@@ -284,7 +321,9 @@ Required software, camera settings and measurement steps are described in [`Docs
 | Path | Content |
 | --- | --- |
 | `Assets/SandDissolve/` | C# and shaders for sand and wind |
-| `Assets/CharacterStage/` | Stage, storm, rebuild, freeze, grounding and scenes |
+| `Assets/CharacterStage/` | Stage, mirrors and glass, storm, rebuild, freeze, grounding and scenes |
+| `Assets/ComputeBasics/` | Small samples for learning compute shaders |
+| `Assets/MirrorSphere/` | Reflective sphere sample |
 | `Assets/Capture/` | C# for recording and measurement |
 | `Assets/UnityChan/` | Unity-chan assets and license documents |
 | `Docs/` | Recording and measurement steps |

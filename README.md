@@ -11,10 +11,11 @@
 Unity 6.7 LTS と URP で制作した、リアルタイムのキャラクターエフェクト集です。
 コンピュートシェーダーによる物理計算と、インラインレイトレーシングを中心に扱っています。
 
-[![雨と落雷の中で時間が止まり、カメラが回り込む](Media/storm.webp)](https://kei013144.github.io/unity_effects/#storm)
+[![鏡とガラスが砕け、遅くなった時間の中をカメラが回り込む](Media/glass.webp)](https://kei013144.github.io/unity_effects/#glass)
 
 映像はすべて Unity のレンダリング結果です。画像を選ぶと、[作品ページ](https://kei013144.github.io/unity_effects/)で横 1920・60 fps の動画を再生できます。
 
+- 鏡とガラスの間で反射と屈折を最大 7 回たどり、880 枚の破片の 1 枚ごとに周囲を映すレイトレーシング
 - 波動方程式で動く 1024 × 1024 の水面と、屈折した光が水底に作る網目模様
 - 雨粒ごとに 1 本のレイを飛ばし、体と水面のどちらで跳ねるかを判定
 - 稲妻を線状の光源として扱い、体の影と水面への映り込みをレイトレーシングで計算
@@ -33,6 +34,7 @@ Unity 6.7 LTS と URP で制作した、リアルタイムのキャラクター�
 
 - [動作環境](#動作環境)
 - [はじめかた](#はじめかた)
+- [鏡とガラスの粉砕](#鏡とガラスの粉砕)
 - [嵐の表現](#嵐の表現)
 - [砂と風](#砂と風)
 - [砂の崩落と堆積](#砂の崩落と堆積)
@@ -64,6 +66,7 @@ Unity 6.7 LTS と URP で制作した、リアルタイムのキャラクター�
 
 | シーン | 内容 |
 | --- | --- |
+| `UnityChanGlass` | 鏡とガラスの粉砕 |
 | `UnityChanStorm` | 雨、落雷、水面 |
 | `UnityChanSandWind` | 風で吹き飛ぶ砂 |
 | `UnityChanSand` | 崩れて積もる砂 |
@@ -72,7 +75,41 @@ Unity 6.7 LTS と URP で制作した、リアルタイムのキャラクター�
 
 エフェクトは、キャラクターに付けたコンポーネントとして独立しています。設定項目には、値を変えたときの変化を日本語のツールチップで記載しています。
 
+## 鏡とガラスの粉砕
+
+鏡 6 枚とガラス 2 枚でキャラクターを囲んだ 30 秒の映像です。割れた瞬間に再生速度を 0.02 倍まで落とし、1 台のカメラがカットを割らずに破片の間を 3 周します。
+
+**映り込み**：画面の 1 ピクセルから飛ばしたレイを、鏡では反射、ガラスでは屈折させながら、最大 7 回までたどります。向かい合った鏡の中に、姿が奥まで連なって映ります。
+
+**体の色**：レイの交差判定で分かるのは、当たった三角形の番号と位置だけです。番号から UV と法線を引く表を用意し、鏡の中の顔や服にもテクスチャの模様を出しています。骨で変形した後の法線は、コンピュートシェーダーで毎フレーム集めます。
+
+**ガラス**：厚み 8 mm の板として、入る面と出る面で光を曲げます。破片の縁は斜めに削った形とみなし、赤、緑、青を別々の屈折率でたどります。
+
+```hlsl
+// 青い光ほど大きく曲がる。色ごとに分けてたどると、縁に虹色がにじむ
+seen.r = TraceThrough(position, view, normal, flatNormal, 1.52 - _Dispersion, distance).r;
+seen.g = TraceThrough(position, view, normal, flatNormal, 1.52, distance).g;
+seen.b = TraceThrough(position, view, normal, flatNormal, 1.52 + _Dispersion, distance).b;
+```
+
+**割れ方**：板を直線で繰り返し切り分け、衝撃点に近いほど細かくします。破片は 1 枚ごとに剛体として飛び、映り込みにも加わります。
+
+**カメラ**：角度、距離、高さ、傾きを 15 個の点で指定し、滑らかな曲線でつなぎます。視線をさえぎる破片は脇へよけ、レンズのすぐ横を流れるようにしています。
+
+| 設定 | 値 | 内容 |
+| --- | --- | --- |
+| `Piece Count` | 110 | 板 1 枚あたりの破片の数。8 枚で 880 |
+| `Thickness` | 0.008 m | 板の厚み |
+| `Burst Speed` | 3 m/s | 破片が飛ぶ速さ |
+| `Time Scale` | 0.02 | 割れた後の再生速度 |
+| `Clear Radius` | 0.26 m | 視線の周りから破片をよける太さ |
+
+- C#：[`GlassDirector.cs`](Assets/CharacterStage/Scripts/GlassDirector.cs)、[`GlassPane.cs`](Assets/CharacterStage/Scripts/GlassPane.cs)、[`PaneFracture.cs`](Assets/CharacterStage/Scripts/PaneFracture.cs)、[`BodySurface.cs`](Assets/CharacterStage/Scripts/BodySurface.cs)、[`CameraKey.cs`](Assets/CharacterStage/Scripts/CameraKey.cs)
+- シェーダー：[`MirrorTrace.hlsl`](Assets/CharacterStage/Shaders/MirrorTrace.hlsl)、[`GlassShard.shader`](Assets/CharacterStage/Shaders/GlassShard.shader)、[`MirrorRoom.shader`](Assets/CharacterStage/Shaders/MirrorRoom.shader)、[`BodyNormals.compute`](Assets/CharacterStage/Shaders/BodyNormals.compute)
+
 ## 嵐の表現
+
+[![雨と落雷の中で時間が止まり、カメラが回り込む](Media/storm.webp)](https://kei013144.github.io/unity_effects/#storm)
 
 雨、落雷、水面、濡れた体を組み合わせた 14 秒の映像です。4 つのカットで構成し、2 回目の落雷で時間をほぼ止めて、カメラだけが回り込みます。
 
@@ -275,7 +312,7 @@ if (!isBody || _SandCutEnabled < 0.5 || position.y < GetCutY(position.xz))
 映像の撮影と GPU 時間の計測は、リポジトリに含まれるスクリプトで再現できます。撮影では 1 フレームの長さを固定するため、PC の速度に左右されません。
 
 ```powershell
-./Tools/capture.ps1 -Name storm
+./Tools/capture.ps1 -Name glass
 ```
 
 必要なソフトウェア、カメラの設定値、計測の手順は [`Docs/CAPTURE.md`](Docs/CAPTURE.md) に記載しています。
@@ -285,7 +322,9 @@ if (!isBody || _SandCutEnabled < 0.5 || position.y < GetCutY(position.xz))
 | パス | 内容 |
 | --- | --- |
 | `Assets/SandDissolve/` | 砂と風の C#、シェーダー |
-| `Assets/CharacterStage/` | ステージ、嵐、分解、凍結、接地、各シーン |
+| `Assets/CharacterStage/` | ステージ、鏡とガラス、嵐、分解、凍結、接地、各シーン |
+| `Assets/ComputeBasics/` | コンピュートシェーダー入門用の小さなサンプル |
+| `Assets/MirrorSphere/` | 反射する球のサンプル |
 | `Assets/Capture/` | 撮影と計測の C# |
 | `Assets/UnityChan/` | ユニティちゃんの素材とライセンス文書 |
 | `Docs/` | 撮影と計測の手順 |
