@@ -1,0 +1,111 @@
+#pragma kernel UpdateDrops
+#pragma multi_compile _ _STAGE_RAY_TRACED
+#pragma require inlineraytracing : _STAGE_RAY_TRACED
+
+// 雨粒を降らせる。1粒ごとにレイを1本飛ばし、体に当たるか水面に届くかを先に調べておく
+#include "Assets/CharacterStage/Shaders/StageRayTracing.hlsl"
+#include "Assets/CharacterStage/Shaders/RainDrop.hlsl"
+
+#define MAX_DRIP_POINTS 16
+#define IMPULSE_SCALE 1000000.0
+
+RWStructuredBuffer<RainDrop> _DropsRW;
+RWStructuredBuffer<int> _Impulses;
+
+// 体の、しずくが垂れる場所。手、髪の先、袖など
+float4 _DripPoints[MAX_DRIP_POINTS];
+int _DripPointCount;
+int _DripCount;
+
+int _ActiveCount;
+float _RainSeconds;
+float _PreviousSeconds;
+float _WaterY;
+float _TopY;
+float _FallSpeed;
+float3 _FallDirection;
+float4 _RainArea;
+float _RippleDepth;
+
+float2 _WaterOrigin;
+float _WaterCellSize;
+int _WaterGridSize;
+
+float NextRandom(inout uint state)
+{
+    state = state * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28) + 4u)) ^ state) * 277803737u;
+    return ((word >> 22) ^ word) / 4294967295.0;
+}
+
+// 落ちた所をへこませ、周りを盛り上げる。何粒が同じマスに落ちても足し合わさる
+void AddImpulse(float2 xz, float radius)
+{
+    float2 center = (xz - _WaterOrigin) / _WaterCellSize;
+    float width = (0.012 + radius * 3.5) / _WaterCellSize;
+    float depth = radius * _RippleDepth;
+    int2 first = (int2)floor(center);
+    for (int y = -4; y <= 4; y++)
+    {
+        for (int x = -4; x <= 4; x++)
+        {
+            int2 cell = first + int2(x, y);
+            if (any(cell < 0) || any(cell >= _WaterGridSize))
+                continue;
+
+            float2 offset = (cell + 0.5 - center) / width;
+            float squared = dot(offset, offset);
+            float height = -depth * (1.0 - squared) * exp(-squared);
+            InterlockedAdd(_Impulses[cell.y * _WaterGridSize + cell.x], (int)round(height * IMPULSE_SCALE));
+        }
+    }
+}
+
+[numthreads(64, 1, 1)]
+void UpdateDrops(uint3 id : SV_DispatchThreadID)
+{
+    RainDrop drop = _DropsRW[id.x];
+    if (drop.surface == SURFACE_WATER && drop.landSeconds > _PreviousSeconds && drop.landSeconds <= _RainSeconds)
+        AddImpulse(drop.landing.xz, drop.radius);
+
+    if (_RainSeconds < drop.landSeconds + SPLASH_SECONDS)
+        return;
+
+    // 跳ね終わった粒を、次の1粒として使い回す
+    uint state = id.x * 9781u + asuint(_RainSeconds) * 6271u + 1u;
+    NextRandom(state);
+    drop.random = NextRandom(state);
+    drop.surface = SURFACE_NONE;
+    drop.landSeconds = _RainSeconds + 0.1 * NextRandom(state);
+    drop.dripHeight = 0.0;
+    if ((int)id.x >= _ActiveCount)
+    {
+        _DropsRW[id.x] = drop;
+        return;
+    }
+
+    if ((int)id.x < _DripCount && _DripPointCount > 0)
+    {
+        // 体から滴るしずく。たまってから、重みに負けて落ちる
+        float3 start = _DripPoints[id.x % _DripPointCount].xyz;
+        drop.dripHeight = max(start.y - _WaterY, 0.02);
+        drop.landing = float3(start.x + (NextRandom(state) - 0.5) * 0.02, _WaterY, start.z + (NextRandom(state) - 0.5) * 0.02);
+        drop.landSeconds = _RainSeconds + 0.1 + 1.2 * NextRandom(state) + sqrt(2.0 * drop.dripHeight / 9.81);
+        drop.radius = lerp(0.003, 0.0045, drop.random);
+        drop.surface = SURFACE_WATER;
+        _DropsRW[id.x] = drop;
+        return;
+    }
+
+    float3 onWater = float3(lerp(_RainArea.x, _RainArea.z, NextRandom(state)), _WaterY, lerp(_RainArea.y, _RainArea.w, NextRandom(state)));
+    float fallDistance = (_TopY - _WaterY) / -_FallDirection.y;
+    float3 top = onWater - _FallDirection * fallDistance;
+    uint bodyPart;
+    float hitDistance = TraceBody(top, _FallDirection, fallDistance, false, bodyPart);
+    drop.surface = hitDistance >= 0.0 ? SURFACE_BODY : SURFACE_WATER;
+    fallDistance = hitDistance >= 0.0 ? hitDistance : fallDistance;
+    drop.landing = top + _FallDirection * fallDistance;
+    drop.landSeconds = _RainSeconds + 0.25 * NextRandom(state) + fallDistance / _FallSpeed;
+    drop.radius = lerp(0.0022, 0.0065, drop.random * drop.random * drop.random);
+    _DropsRW[id.x] = drop;
+}
