@@ -1,0 +1,78 @@
+﻿# README の映像を撮り直す。手順と設定値の説明は Docs/CAPTURE.md
+#
+# 使い方（リポジトリのフォルダで実行。エディターでこのプロジェクトを開いていないこと）:
+#   ./Tools/capture.ps1                 全部を撮り直す
+#   ./Tools/capture.ps1 -Name storm     1つだけ撮り直す
+#   ./Tools/capture.ps1 -Name storm -SkipRecording     撮影済みの絵から変換だけをやり直す
+param(
+    [string[]]$Name = @("storm", "sand_wind", "sand_pile", "sand_steps", "sand_colors", "rebuild", "freeze"),
+    [string]$Unity = "C:/Program Files/Unity/Hub/Editor/6000.7.1f1/Editor/Unity.exe",
+    [string]$Output = "Media",
+    [switch]$SkipRecording
+)
+
+$ErrorActionPreference = "Stop"
+$root = (Split-Path $PSScriptRoot -Parent).Replace("\", "/")
+$frames = "$root/Recordings"
+if (-not [IO.Path]::IsPathRooted($Output)) { $Output = "$root/$Output" }
+New-Item -ItemType Directory -Force $Output, $frames | Out-Null
+
+# シーンを再生し、連番の絵を Recordings/<folder> に書き出す
+function Save-Frames([string]$folder, [string]$scene, [string]$seconds, [string[]]$options = @()) {
+    if ($SkipRecording) { return }
+    if (Test-Path "$frames/$folder") { Remove-Item -Recurse -Force "$frames/$folder" }
+    $arguments = @("-batchmode", "-projectPath", "`"$root`"", "-logFile", "`"$frames/$folder.log`"",
+        "-executeMethod", "UnityEffects.Capture.Editor.CaptureCommand.Record",
+        "-captureScene", "Assets/CharacterStage/Scenes/$scene.unity", "-captureSeconds", $seconds,
+        "-captureFolder", "`"$frames/$folder`"") + $options
+    $process = Start-Process $Unity $arguments -PassThru
+    $null = $process.Handle
+    $process.WaitForExit()
+    if ($process.ExitCode -ne 0) { throw "撮影に失敗: $frames/$folder.log" }
+}
+
+# 1秒60枚の絵から、README に貼る WebP と、フル画質の MP4 を作る。start と count は使う絵の番号と枚数
+function Save-Video([string]$name, [int]$start, [int]$count, [int]$quality) {
+    $source = @("-y", "-loglevel", "error", "-framerate", "60", "-start_number", $start, "-i", "$frames/$name/%04d.jpg", "-frames:v")
+    $webpCount = [int][Math]::Floor($count * 25 / 60)
+    ffmpeg @source $webpCount -vf "fps=25,scale=880:-2:flags=lanczos" -c:v libwebp_anim -quality $quality -compression_level 6 -loop 0 "$Output/$name.webp"
+    if ($LASTEXITCODE -ne 0) { throw "WebP の作成に失敗: $name" }
+    ffmpeg @source $count -c:v libx264 -preset slow -crf 22 -maxrate 16M -bufsize 32M -pix_fmt yuv420p -movflags +faststart "$Output/$name.mp4"
+    if ($LASTEXITCODE -ne 0) { throw "MP4 の作成に失敗: $name" }
+}
+
+$wide = "-captureQuality", "video", "-captureSize", "1920,1080"
+foreach ($item in $Name) {
+    switch ($item) {
+        "storm" {
+            Save-Frames storm UnityChanStorm 14 "-captureQuality", "video", "-captureSize", "1920,816"
+            Save-Video storm 24 816 60
+        }
+        "sand_wind" {
+            Save-Frames sand_wind UnityChanSandWind 11.5 ($wide + "-captureCamera", "0.65,1.05,-3.7,5,0,30")
+            Save-Video sand_wind 80 592 65
+        }
+        "sand_pile" {
+            Save-Frames sand_pile UnityChanSand 11 $wide
+            Save-Video sand_pile 120 536 75
+        }
+        "rebuild" {
+            Save-Frames rebuild UnityChanRebuild 8.6 $wide
+            Save-Video rebuild 48 464 65
+        }
+        "freeze" {
+            Save-Frames freeze UnityChanFreeze 7.5 $wide
+            Save-Video freeze 56 392 75
+        }
+        "sand_steps" {
+            foreach ($step in 0..2) { Save-Frames "sand_step$step" UnityChanSand 9 "-captureSandStep", "$step" }
+            python "$PSScriptRoot/make_gif.py" "$frames/sand_step0" "$Output/sand_steps.gif" --folders "$frames/sand_step1" "$frames/sand_step2" --labels Fall Pile Avalanche --crop "300,40,780,540" --size 280x292 --start 44 --end 134
+            if ($LASTEXITCODE -ne 0) { throw "GIF の作成に失敗: sand_steps" }
+        }
+        "sand_colors" {
+            Save-Frames sand_colors UnityChanSand 11 "-captureCamera", "0,0.7,-1.5,22,0,30"
+            Copy-Item "$frames/sand_colors/0164.png" "$Output/sand_colors.png"
+        }
+        default { throw "知らない名前: $item" }
+    }
+}
