@@ -11,9 +11,9 @@
 A collection of real-time character effects built with Unity 6.7 LTS and URP.
 The work centers on physics in compute shaders and inline ray tracing.
 
-[![Time stops in a thunderstorm while the camera orbits the character](Media/storm.webp)](Media/storm.mp4)
+[![Time stops in a thunderstorm while the camera orbits the character](Media/storm.webp)](https://kei013144.github.io/unity_effects/#storm)
 
-All footage is rendered in Unity. Select an image to open the 1920-pixel-wide, 60 fps video file.
+All footage is rendered in Unity. Select an image to play the 1920-pixel-wide, 60 fps video on the [showcase page](https://kei013144.github.io/unity_effects/).
 
 - A 1024 × 1024 water surface driven by the wave equation, with caustics from refracted light
 - One ray per raindrop decides whether it splashes on the body or on the water
@@ -102,7 +102,7 @@ The caustics come from sending one photon through each water cell and counting w
 
 ## Sand and Wind
 
-[![The character turns to sand and blows away](Media/sand_wind.webp)](Media/sand_wind.mp4)
+[![The character turns to sand and blows away](Media/sand_wind.webp)](https://kei013144.github.io/unity_effects/#sand_wind)
 
 `SandWind` adds wind to the `SandCollapse` simulation. The body erodes from the windward side, and gusts lift the settled sand again.
 
@@ -130,7 +130,7 @@ For settled grains, the chance of lifting off depends on wind speed, slope direc
 
 ## Sand Collapse and Piling
 
-[![The character collapses into a pile of sand](Media/sand_pile.webp)](Media/sand_pile.mp4)
+[![The character collapses into a pile of sand](Media/sand_pile.webp)](https://kei013144.github.io/unity_effects/#sand_pile)
 
 Grain motion and pile shape are computed separately. Instead of solving collisions between grains, settled grains pass their volume to a height map, which is then processed as avalanches.
 
@@ -161,7 +161,7 @@ Colors are not averaged. Each cell keeps the color of the last grain to settle. 
 
 ## Laser Disassembly and Rebuild
 
-[![A laser breaks the character into cubes, which then reassemble](Media/rebuild.webp)](Media/rebuild.mp4)
+[![A laser breaks the character into cubes, which then reassemble](Media/rebuild.webp)](https://kei013144.github.io/unity_effects/#rebuild)
 
 The body breaks into cubes as the laser passes, then reassembles from the feet up.
 
@@ -188,7 +188,7 @@ The laser is a line light that illuminates the floor and the body. Each pixel ca
 
 ## Freeze and Shatter
 
-[![The character freezes from the feet and shatters](Media/freeze.webp)](Media/freeze.mp4)
+[![The character freezes from the feet and shatters](Media/freeze.webp)](https://kei013144.github.io/unity_effects/#freeze)
 
 Frost spreads from the feet, and the mesh is fractured in the pose it holds when fully frozen.
 
@@ -289,7 +289,8 @@ Required software, camera settings and measurement steps are described in [`Docs
 | `Assets/UnityChan/` | Unity-chan assets and license documents |
 | `Docs/` | Recording and measurement steps |
 | `Tools/` | Recording and conversion scripts |
-| `Media/` | Images and videos for the README |
+| `Media/` | Images and videos for the README and the showcase page |
+| `index.html` | Showcase page |
 
 ## License
 
