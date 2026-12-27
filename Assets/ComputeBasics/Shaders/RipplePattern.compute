@@ -1,0 +1,33 @@
+#pragma kernel Draw
+#pragma kernel ShowGroups
+
+// 計算した色を書き込む画像
+RWTexture2D<float4> _Result;
+int _Size;
+float _Seconds;
+
+// 1画素分の仕事。3か所から広がる波を重ねて、その高さを色にする
+[numthreads(8, 8, 1)]
+void Draw(uint3 id : SV_DispatchThreadID)
+{
+    float2 position = (id.xy + 0.5) / _Size;
+    float height = 0.0;
+    for (int i = 0; i < 3; i++)
+    {
+        float angle = i * 2.0944 + 0.5;
+        float2 center = 0.5 + 0.28 * float2(cos(angle), sin(angle));
+        height += sin(length(position - center) * 90.0 - _Seconds * 6.0) / 3.0;
+    }
+
+    float3 color = lerp(float3(0.01, 0.03, 0.08), float3(0.25, 0.75, 1.0), saturate(height * 0.5 + 0.5));
+    _Result[id.xy] = float4(color, 1.0);
+}
+
+// どの画素がどの組で処理されるかを、色で塗り分ける
+[numthreads(8, 8, 1)]
+void ShowGroups(uint3 id : SV_DispatchThreadID, uint3 groupId : SV_GroupID, uint3 inGroup : SV_GroupThreadID)
+{
+    bool isOdd = (groupId.x + groupId.y) % 2 == 1;
+    float3 color = isOdd ? float3(0.95, 0.45, 0.1) : float3(0.1, 0.4, 0.8);
+    _Result[id.xy] = float4(color * lerp(0.35, 1.0, (inGroup.x + inGroup.y) / 14.0), 1.0);
+}
