@@ -1,0 +1,44 @@
+#pragma kernel Paint
+
+// 床に貼る画像。前に塗った色が残っていて、その上に塗り足していく
+RWTexture2D<float4> _Floor;
+int _Size;
+
+// 塗る場所と半径。床の1辺を 1 とする
+float2 _Center;
+float _Radius;
+float4 _Color;
+
+// 塗るたびに変わる 0 〜 1 の値。しみの形を毎回変える
+float _Seed;
+
+// 番号ごとに決まった、0 〜 1 のばらばらな値を返す
+float Random(float index)
+{
+    return frac(sin(index * 12.9898 + _Seed * 78.233) * 43758.5453);
+}
+
+// 1画素分の仕事。しみの中なら色を塗り、外なら何もしない
+[numthreads(8, 8, 1)]
+void Paint(uint3 id : SV_DispatchThreadID)
+{
+    float2 offset = (id.xy + 0.5) / _Size - _Center;
+
+    // ふちを波打たせる
+    float angle = atan2(offset.y, offset.x);
+    float wave = sin(angle * 5.0 + _Seed * 40.0) + sin(angle * 9.0 + _Seed * 90.0);
+    bool isInk = length(offset) < _Radius * (1.0 + wave * 0.08);
+
+    // 周りに小さなしずくを飛ばす
+    for (int i = 0; i < 8; i++)
+    {
+        float direction = Random(i) * 6.2832;
+        float distance = _Radius * lerp(1.1, 1.8, Random(i + 10));
+        float2 drop = distance * float2(cos(direction), sin(direction));
+        float dropRadius = _Radius * lerp(0.05, 0.18, Random(i + 20));
+        isInk = isInk || length(offset - drop) < dropRadius;
+    }
+
+    if (isInk)
+        _Floor[id.xy] = _Color;
+}
