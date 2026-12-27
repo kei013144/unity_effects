@@ -17,6 +17,7 @@ All footage is rendered in Unity. Select an image to play the 1920-pixel-wide, 6
 
 - Sparks and glass dust emitted along the cracks, up to 32,768 particles in a compute shader
 - Ray tracing that follows up to 7 reflections and refractions between mirrors and glass, so each of up to 1,030 shards shows its surroundings
+- An endless field of wind-blown grass, placed on the GPU at 5 cm spacing and drawn out to 384 m
 - A 1024 × 1024 water surface driven by the wave equation, with caustics from refracted light
 - One ray per raindrop decides whether it splashes on the body or on the water
 - Lightning is treated as a line light, with ray-traced body shadows and reflections on the water
@@ -36,6 +37,7 @@ All footage is rendered in Unity. Select an image to play the 1920-pixel-wide, 6
 - [Requirements](#requirements)
 - [Getting Started](#getting-started)
 - [Kick and Glass Shatter](#kick-and-glass-shatter)
+- [Wind-Blown Grassland](#wind-blown-grassland)
 - [Mirror and Glass Shatter](#mirror-and-glass-shatter)
 - [Storm](#storm)
 - [Sand and Wind](#sand-and-wind)
@@ -64,11 +66,12 @@ On a GPU without ray tracing, the project is designed to draw without the reflec
 ## Getting Started
 
 1. Clone the repository and open it from Unity Hub with 6000.7.1f1.
-2. Open a scene in `Assets/CharacterStage/Scenes/` and press Play.
+2. Open a scene in `Assets/CharacterStage/Scenes/` and press Play. `Grassland` is in `Assets/Grassland/Scenes/`.
 
 | Scene | Content |
 | --- | --- |
 | `UnityChanGlassKick` | A kick that shatters glass and mirrors |
+| `Grassland` | Wind-blown grass at sunset |
 | `UnityChanGlass` | Shattering mirrors and glass |
 | `UnityChanStorm` | Rain, lightning and water |
 | `UnityChanSandWind` | Sand blown away by wind |
@@ -101,7 +104,39 @@ power = 0.25 + exp(-distance(particle.position, _Origin) * 1.6);
 - C#: [`ImpactParticles.cs`](Assets/CharacterStage/Scripts/ImpactParticles.cs), [`GlassDirector.cs`](Assets/CharacterStage/Scripts/GlassDirector.cs)
 - Shaders: [`ImpactParticles.compute`](Assets/CharacterStage/Shaders/ImpactParticles.compute), [`ImpactParticles.shader`](Assets/CharacterStage/Shaders/ImpactParticles.shader)
 
-The mirrors and glass are drawn as described in the next section.
+The mirrors and glass are drawn as described in [Mirror and Glass Shatter](#mirror-and-glass-shatter).
+
+## Wind-Blown Grassland
+
+[![The camera flies through wind-blown grass at sunset](Media/grass.webp)](https://kei013144.github.io/unity_effects/#grass)
+
+A 20-second uncut flight over hills at sunset. The grass is placed around the camera every frame, so the field continues wherever the camera goes.
+
+**Placement**: The position, height and direction of each blade come from the number of its 5 cm cell. Nothing is stored, yet the same blade is there when the camera returns.
+
+**Distant grass**: Cells double in size with distance, in 6 levels out to 384 m. A coarse cell reuses one blade from its four finer cells. The other three thin out before the border, which hides the switch.
+
+```hlsl
+// A distant cell reuses one blade from the finest cells
+int2 cell = levelCell;
+for (uint level = _Level; level > 0u; level--)
+    cell = ChooseChild(cell, level);
+```
+
+**Drawing**: About 1.43 million cells are tested per frame, and only the blades in view are drawn with `RenderPrimitivesIndirect`. The count stays on the GPU, with no readback to the CPU.
+
+**Wind and light**: Noise that travels downwind acts as gusts, and flattened grass is drawn brighter to show the waves. Against the sun, light passing through the blades is added.
+
+| Setting | Value | Details |
+| --- | --- | --- |
+| `Height` | 0.5 m | Typical blade height |
+| `Width` | 0.009 m | Blade width |
+| `Wind Speed` | 8 m/s | Speed of the gust bands |
+| `Wind Strength` | 0.85 | How far the grass bends |
+| `Avoid Radius` | 0.5 m | Radius in which grass bends away from the feet |
+
+- C#: [`GrassField.cs`](Assets/Grassland/Scripts/GrassField.cs), [`HillShape.cs`](Assets/Grassland/Scripts/HillShape.cs), [`SunsetSky.cs`](Assets/Grassland/Scripts/SunsetSky.cs), [`GrassCameraPath.cs`](Assets/Grassland/Scripts/GrassCameraPath.cs)
+- Shaders: [`GrassField.compute`](Assets/Grassland/Shaders/GrassField.compute), [`GrassBlade.hlsl`](Assets/Grassland/Shaders/GrassBlade.hlsl), [`GrassBlade.shader`](Assets/Grassland/Shaders/GrassBlade.shader), [`Grassland.hlsl`](Assets/Grassland/Shaders/Grassland.hlsl)
 
 ## Mirror and Glass Shatter
 
@@ -353,6 +388,7 @@ Required software, camera settings and measurement steps are described in [`Docs
 
 | Path | Content |
 | --- | --- |
+| `Assets/Grassland/` | C#, shaders and scene of the grassland |
 | `Assets/SandDissolve/` | C# and shaders for sand and wind |
 | `Assets/CharacterStage/` | Stage, mirrors and glass, storm, rebuild, freeze, grounding and scenes |
 | `Assets/ComputeBasics/` | Small samples for learning compute shaders |

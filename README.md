@@ -17,6 +17,7 @@ Unity 6.7 LTS と URP で制作した、リアルタイムのキャラクター�
 
 - 割れ目の線から飛ぶ火花とガラスの粉を、最大 32,768 粒までコンピュートシェーダーで計算
 - 鏡とガラスの間で反射と屈折を最大 7 回たどり、最大 1,030 枚の破片の 1 枚ごとに周囲を映すレイトレーシング
+- 5 cm 間隔の草を GPU で配置し、384 m 先まで風になびく、終わりのない草原
 - 波動方程式で動く 1024 × 1024 の水面と、屈折した光が水底に作る網目模様
 - 雨粒ごとに 1 本のレイを飛ばし、体と水面のどちらで跳ねるかを判定
 - 稲妻を線状の光源として扱い、体の影と水面への映り込みをレイトレーシングで計算
@@ -36,6 +37,7 @@ Unity 6.7 LTS と URP で制作した、リアルタイムのキャラクター�
 - [動作環境](#動作環境)
 - [はじめかた](#はじめかた)
 - [蹴りとガラスの粉砕](#蹴りとガラスの粉砕)
+- [風になびく草原](#風になびく草原)
 - [鏡とガラスの粉砕](#鏡とガラスの粉砕)
 - [嵐の表現](#嵐の表現)
 - [砂と風](#砂と風)
@@ -64,11 +66,12 @@ Unity 6.7 LTS と URP で制作した、リアルタイムのキャラクター�
 ## はじめかた
 
 1. リポジトリをクローンし、Unity Hub から 6000.7.1f1 で開きます。
-2. `Assets/CharacterStage/Scenes/` のシーンを開き、Play を押します。
+2. `Assets/CharacterStage/Scenes/` のシーンを開き、Play を押します。`Grassland` は `Assets/Grassland/Scenes/` にあります。
 
 | シーン | 内容 |
 | --- | --- |
 | `UnityChanGlassKick` | 蹴りとガラスの粉砕 |
+| `Grassland` | 風になびく草原 |
 | `UnityChanGlass` | 鏡とガラスの粉砕 |
 | `UnityChanStorm` | 雨、落雷、水面 |
 | `UnityChanSandWind` | 風で吹き飛ぶ砂 |
@@ -101,7 +104,39 @@ power = 0.25 + exp(-distance(particle.position, _Origin) * 1.6);
 - C#：[`ImpactParticles.cs`](Assets/CharacterStage/Scripts/ImpactParticles.cs)、[`GlassDirector.cs`](Assets/CharacterStage/Scripts/GlassDirector.cs)
 - シェーダー：[`ImpactParticles.compute`](Assets/CharacterStage/Shaders/ImpactParticles.compute)、[`ImpactParticles.shader`](Assets/CharacterStage/Shaders/ImpactParticles.shader)
 
-鏡とガラスの描き方は、次の節と共通です。
+鏡とガラスの描き方は、[鏡とガラスの粉砕](#鏡とガラスの粉砕)と共通です。
+
+## 風になびく草原
+
+[![夕日の草原で、風になびく草の中をカメラが飛ぶ](Media/grass.webp)](https://kei013144.github.io/unity_effects/#grass)
+
+夕日の丘を、カットを割らずに飛ぶ 20 秒の映像です。草はカメラの周りに毎フレーム配置するため、どこまで進んでも草原が続きます。
+
+**配置**：草の位置、高さ、向きは、5 cm のマスの番号から計算します。配置を保存しなくても、同じ場所に戻れば同じ草が生えています。
+
+**遠くの草**：カメラから離れるほどマスを 2 倍ずつ広げ、6 段階で 384 m 先まで描きます。粗いマスは、4 つの細かいマスから草を 1 本選んで使います。残りの 3 本は境目の手前で細くしておくため、切り替わりが目立ちません。
+
+```hlsl
+// 遠くのマスも、一番細かいマスの草を1本そのまま使う
+int2 cell = levelCell;
+for (uint level = _Level; level > 0u; level--)
+    cell = ChooseChild(cell, level);
+```
+
+**描画**：1 フレームに約 143 万マスを調べ、画面に入る草だけを `RenderPrimitivesIndirect` で描きます。本数は GPU の中で受け渡し、CPU には読み戻しません。
+
+**風と光**：風下へ流れるノイズを突風とし、寝た草ほど明るくして風の波を見せます。逆光では、葉を透けた光を加えます。
+
+| 設定 | 値 | 内容 |
+| --- | --- | --- |
+| `Height` | 0.5 m | 草の高さの目安 |
+| `Width` | 0.009 m | 草の幅 |
+| `Wind Speed` | 8 m/s | 突風の帯が進む速さ |
+| `Wind Strength` | 0.85 | 草が倒れる度合い |
+| `Avoid Radius` | 0.5 m | 足元で草が倒れる半径 |
+
+- C#：[`GrassField.cs`](Assets/Grassland/Scripts/GrassField.cs)、[`HillShape.cs`](Assets/Grassland/Scripts/HillShape.cs)、[`SunsetSky.cs`](Assets/Grassland/Scripts/SunsetSky.cs)、[`GrassCameraPath.cs`](Assets/Grassland/Scripts/GrassCameraPath.cs)
+- シェーダー：[`GrassField.compute`](Assets/Grassland/Shaders/GrassField.compute)、[`GrassBlade.hlsl`](Assets/Grassland/Shaders/GrassBlade.hlsl)、[`GrassBlade.shader`](Assets/Grassland/Shaders/GrassBlade.shader)、[`Grassland.hlsl`](Assets/Grassland/Shaders/Grassland.hlsl)
 
 ## 鏡とガラスの粉砕
 
@@ -354,6 +389,7 @@ if (!isBody || _SandCutEnabled < 0.5 || position.y < GetCutY(position.xz))
 
 | パス | 内容 |
 | --- | --- |
+| `Assets/Grassland/` | 草原の C#、シェーダー、シーン |
 | `Assets/SandDissolve/` | 砂と風の C#、シェーダー |
 | `Assets/CharacterStage/` | ステージ、鏡とガラス、嵐、分解、凍結、接地、各シーン |
 | `Assets/ComputeBasics/` | コンピュートシェーダー入門用の小さなサンプル |
