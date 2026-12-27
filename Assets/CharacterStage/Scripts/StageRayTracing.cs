@@ -44,6 +44,7 @@ namespace UnityEffects.CharacterStage
         private RayTracingAccelerationStructure m_accelStruct;
         private GlobalKeyword m_rayTracedKeyword;
         private readonly List<Renderer> m_debris = new();
+        private readonly List<Renderer> m_bodyParts = new();
         private readonly Vector4[] m_bodyColors = new Vector4[k_maxBodyParts];
 
         #endregion
@@ -52,6 +53,11 @@ namespace UnityEffects.CharacterStage
         /// 体の形。レイトレーシングが使えないときは null
         /// </summary>
         public RayTracingAccelerationStructure AccelerationStructure => m_useRayTracing ? m_accelStruct : null;
+
+        /// <summary>
+        /// 登録した体の部位。並び順が、レイの当たり判定で返る番号になる
+        /// </summary>
+        public IReadOnlyList<Renderer> BodyParts => m_bodyParts;
 
         private void OnEnable()
         {
@@ -65,6 +71,7 @@ namespace UnityEffects.CharacterStage
             ClearLaser();
             Shader.SetKeyword(m_rayTracedKeyword, false);
             m_debris.Clear();
+            m_bodyParts.Clear();
             m_accelStruct?.Dispose();
             m_accelStruct = null;
         }
@@ -90,11 +97,32 @@ namespace UnityEffects.CharacterStage
             if (m_accelStruct == null)
                 return;
 
-            piece.rayTracingMode = RayTracingMode.DynamicTransform;
-            m_accelStruct.AddInstance(piece, new[] { RayTracingSubMeshFlags.Enabled }, false, false, 0xFF, k_debrisPart);
-            m_debris.Add(piece);
+            AddPiece(piece, k_debrisPart);
             m_bodyColors[k_debrisPart] = color.linear;
             Shader.SetGlobalVectorArray(s_bodyColorsId, m_bodyColors);
+        }
+
+        /// <summary>
+        /// 動く物を、番号を付けて加える。レイを飛ばす側は、当たった物の番号で種類を見分ける
+        /// </summary>
+        public void AddPiece(Renderer piece, uint partNumber)
+        {
+            if (m_accelStruct == null)
+                return;
+
+            piece.rayTracingMode = RayTracingMode.DynamicTransform;
+
+            // 2つ目からのサブメッシュは、板の裏や側面。レイは表の面だけに当てれば足りる
+            var flags = new RayTracingSubMeshFlags[piece.sharedMaterials.Length];
+            flags[0] = RayTracingSubMeshFlags.Enabled;
+            m_accelStruct.AddInstance(piece, flags, false, false, 0xFF, partNumber);
+            m_debris.Add(piece);
+        }
+
+        public void RemovePiece(Renderer piece)
+        {
+            if (m_debris.Remove(piece))
+                m_accelStruct?.RemoveInstance(piece);
         }
 
         /// <summary>
@@ -149,6 +177,7 @@ namespace UnityEffects.CharacterStage
                 System.Array.Fill(flags, RayTracingSubMeshFlags.Enabled);
                 m_accelStruct.AddInstance(part, flags, false, false, 0xFF, partIndex);
                 m_bodyColors[partIndex] = GetAverageColor(part.sharedMaterial);
+                m_bodyParts.Add(part);
                 partIndex++;
             }
 
