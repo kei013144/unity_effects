@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/CharacterStage/Scenes/UnityChanGlassKick.unity
+    guid: 3ff77144b0a06784ba7f366cfe974674
+  - enabled: 1
     path: Assets/CharacterStage/Scenes/UnityChanGlass.unity
     guid: 7aa20dd195c596c47bc16242e01302a7
   - enabled: 1
