@@ -11,9 +11,9 @@
 Unity 6.7 LTS と URP で制作した、リアルタイムのキャラクターエフェクト集です。
 コンピュートシェーダーによる物理計算と、インラインレイトレーシングを中心に扱っています。
 
-[![雨と落雷の中で時間が止まり、カメラが回り込む](Media/storm.webp)](Media/storm.mp4)
+[![雨と落雷の中で時間が止まり、カメラが回り込む](Media/storm.webp)](https://kei013144.github.io/unity_effects/#storm)
 
-映像はすべて Unity のレンダリング結果です。画像を選ぶと、横 1920・60 fps の動画ファイルを開きます。
+映像はすべて Unity のレンダリング結果です。画像を選ぶと、[作品ページ](https://kei013144.github.io/unity_effects/)で横 1920・60 fps の動画を再生できます。
 
 - 波動方程式で動く 1024 × 1024 の水面と、屈折した光が水底に作る網目模様
 - 雨粒ごとに 1 本のレイを飛ばし、体と水面のどちらで跳ねるかを判定
@@ -102,7 +102,7 @@ water.y += _WaveSpeed * _WaveSpeed * curvature * _StepSeconds;
 
 ## 砂と風
 
-[![風で砂になって吹き飛ぶキャラクター](Media/sand_wind.webp)](Media/sand_wind.mp4)
+[![風で砂になって吹き飛ぶキャラクター](Media/sand_wind.webp)](https://kei013144.github.io/unity_effects/#sand_wind)
 
 砂の計算 `SandCollapse` に、風の `SandWind` を追加しています。
 風上から体が削れ、積もった砂も突風で再び舞い上がります。
@@ -131,7 +131,7 @@ if (any(wind != 0.0))
 
 ## 砂の崩落と堆積
 
-[![砂になって崩れ、山として残る様子](Media/sand_pile.webp)](Media/sand_pile.mp4)
+[![砂になって崩れ、山として残る様子](Media/sand_pile.webp)](https://kei013144.github.io/unity_effects/#sand_pile)
 
 粒の運動と、砂山の形を分けて計算しています。粒どうしの衝突を解く代わりに、静止した粒の体積を高さマップへ渡し、斜面の雪崩れとして処理します。
 
@@ -162,7 +162,7 @@ if (any(wind != 0.0))
 
 ## レーザーによる分解と再構築
 
-[![レーザーで立方体に分かれ、元に戻る様子](Media/rebuild.webp)](Media/rebuild.mp4)
+[![レーザーで立方体に分かれ、元に戻る様子](Media/rebuild.webp)](https://kei013144.github.io/unity_effects/#rebuild)
 
 レーザーが通過した高さから体を立方体に分け、足元から組み立て直します。
 
@@ -189,7 +189,7 @@ float back = _ScanTimes.z + _ScanTimes.w * height;
 
 ## 凍結と粉砕
 
-[![足元から凍り、砕ける様子](Media/freeze.webp)](Media/freeze.mp4)
+[![足元から凍り、砕ける様子](Media/freeze.webp)](https://kei013144.github.io/unity_effects/#freeze)
 
 足元から霜を広げ、凍りきった時点のポーズでメッシュを分割します。
 
@@ -290,7 +290,8 @@ if (!isBody || _SandCutEnabled < 0.5 || position.y < GetCutY(position.xz))
 | `Assets/UnityChan/` | ユニティちゃんの素材とライセンス文書 |
 | `Docs/` | 撮影と計測の手順 |
 | `Tools/` | 撮影と変換のスクリプト |
-| `Media/` | README の画像と映像 |
+| `Media/` | README と作品ページの画像、映像 |
+| `index.html` | 作品ページ |
 
 ## ライセンス
 
