@@ -1,0 +1,188 @@
+﻿using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
+
+namespace UnityEffects.CharacterStage
+{
+    /// <summary>
+    /// 床のシェーダーがレイを飛ばせるように、キャラクターの形をレイトレーシング用の構造にして毎フレーム渡す
+    /// </summary>
+    /// <remarks>レイトレーシングに対応していない GPU では、体の映り込みとレーザーの影が無くなるだけで、ほかは同じ絵になる</remarks>
+    [DisallowMultipleComponent]
+    public sealed class StageRayTracing : MonoBehaviour
+    {
+        #region 定数
+
+        // StageRayTracing.hlsl の MAX_BODY_PARTS、DEBRIS_PART と合わせる
+        private const int k_maxBodyParts = 64;
+        private const int k_debrisPart = 63;
+
+        private static readonly int s_startId = Shader.PropertyToID("_LaserStart");
+        private static readonly int s_endId = Shader.PropertyToID("_LaserEnd");
+        private static readonly int s_colorId = Shader.PropertyToID("_LaserColor");
+        private static readonly int s_enabledId = Shader.PropertyToID("_LaserEnabled");
+        private static readonly int s_bodyColorsId = Shader.PropertyToID("_BodyColors");
+        private static readonly int s_accelStructId = Shader.PropertyToID("_StageAccelStruct");
+        private static readonly int s_baseMapId = Shader.PropertyToID("_BaseMap");
+        private static readonly int s_baseColorId = Shader.PropertyToID("_BaseColor");
+
+        #endregion
+
+        #region Inspector設定
+
+        [Tooltip("床に映り、レーザーを遮るキャラクター")]
+        [SerializeField] private GameObject m_body;
+
+        [Tooltip("オンで影と映り込みをレイトレーシングで計算。オフにすると、レイトレーシングが無いときの絵と見比べられる")]
+        [SerializeField] private bool m_useRayTracing = true;
+
+        #endregion
+
+        #region メンバ変数
+
+        private RayTracingAccelerationStructure m_accelStruct;
+        private GlobalKeyword m_rayTracedKeyword;
+        private readonly List<Renderer> m_debris = new();
+        private readonly Vector4[] m_bodyColors = new Vector4[k_maxBodyParts];
+
+        #endregion
+
+        private void OnEnable()
+        {
+            m_rayTracedKeyword = GlobalKeyword.Create("_STAGE_RAY_TRACED");
+            if (SystemInfo.supportsInlineRayTracing && m_body != null)
+                RegisterBody();
+        }
+
+        private void OnDisable()
+        {
+            ClearLaser();
+            Shader.SetKeyword(m_rayTracedKeyword, false);
+            m_debris.Clear();
+            m_accelStruct?.Dispose();
+            m_accelStruct = null;
+        }
+
+        /// <summary>
+        /// start から end へ伸びるレーザーで、床と壁を照らす。影はレイトレーシングで落ちる
+        /// </summary>
+        public static void SetLaser(Vector3 start, Vector3 end, Color linearColor, float radius)
+        {
+            Shader.SetGlobalVector(s_startId, start);
+            Shader.SetGlobalVector(s_endId, end);
+            Shader.SetGlobalVector(s_colorId, new Vector4(linearColor.r, linearColor.g, linearColor.b, radius));
+            Shader.SetGlobalFloat(s_enabledId, 1f);
+        }
+
+        public static void ClearLaser() => Shader.SetGlobalFloat(s_enabledId, 0f);
+
+        /// <summary>
+        /// 体から分かれた破片を、影と映り込みに加える
+        /// </summary>
+        public void AddDebris(Renderer piece, Color color)
+        {
+            if (m_accelStruct == null)
+                return;
+
+            piece.rayTracingMode = RayTracingMode.DynamicTransform;
+            m_accelStruct.AddInstance(piece, new[] { RayTracingSubMeshFlags.Enabled }, false, false, 0xFF, k_debrisPart);
+            m_debris.Add(piece);
+            m_bodyColors[k_debrisPart] = color.linear;
+            Shader.SetGlobalVectorArray(s_bodyColorsId, m_bodyColors);
+        }
+
+        /// <summary>
+        /// 加えた破片を全部外す。破片を消す前に呼ぶ
+        /// </summary>
+        public void ClearDebris()
+        {
+            foreach (Renderer piece in m_debris)
+            {
+                if (piece != null)
+                    m_accelStruct?.RemoveInstance(piece);
+            }
+
+            m_debris.Clear();
+        }
+
+        // IK が姿勢を決め終わったあとに渡す
+        private void LateUpdate()
+        {
+            bool isRayTraced = m_useRayTracing && m_accelStruct != null;
+            Shader.SetKeyword(m_rayTracedKeyword, isRayTraced);
+            if (!isRayTraced)
+                return;
+
+            foreach (Renderer piece in m_debris)
+                m_accelStruct.UpdateInstanceTransform(piece);
+
+            // 骨で動く体は形が毎フレーム変わるので、レイを当てるための構造も作り直す
+            m_accelStruct.Build();
+            Shader.SetGlobalRayTracingAccelerationStructure(s_accelStructId, m_accelStruct);
+        }
+
+        // 体の部位を1つずつ登録し、番号と平均の色を結び付ける
+        private void RegisterBody()
+        {
+            var settings = new RayTracingAccelerationStructure.Settings
+            {
+                managementMode = RayTracingAccelerationStructure.ManagementMode.Manual,
+                rayTracingModeMask = RayTracingAccelerationStructure.RayTracingModeMask.Everything,
+                layerMask = ~0,
+            };
+            m_accelStruct = new RayTracingAccelerationStructure(settings);
+
+            uint partIndex = 0;
+            foreach (Renderer part in m_body.GetComponentsInChildren<Renderer>())
+            {
+                if (!part.enabled || part is not (SkinnedMeshRenderer or MeshRenderer) || partIndex >= k_debrisPart)
+                    continue;
+
+                part.rayTracingMode = part is SkinnedMeshRenderer ? RayTracingMode.DynamicGeometry : RayTracingMode.DynamicTransform;
+                var flags = new RayTracingSubMeshFlags[part.sharedMaterials.Length];
+                System.Array.Fill(flags, RayTracingSubMeshFlags.Enabled);
+                m_accelStruct.AddInstance(part, flags, false, false, 0xFF, partIndex);
+                m_bodyColors[partIndex] = GetAverageColor(part.sharedMaterial);
+                partIndex++;
+            }
+
+            Shader.SetGlobalVectorArray(s_bodyColorsId, m_bodyColors);
+        }
+
+        // テクスチャを半分ずつ縮め、最後の1画素を平均の色とする
+        private static Color GetAverageColor(Material material)
+        {
+            if (material == null)
+                return Color.gray;
+
+            Color baseColor = material.HasColor(s_baseColorId) ? material.GetColor(s_baseColorId).linear : Color.white;
+            Texture texture = material.HasTexture(s_baseMapId) ? material.GetTexture(s_baseMapId) : null;
+            if (texture == null)
+                return baseColor;
+
+            var steps = new List<RenderTexture>();
+            Texture source = texture;
+            for (int size = 512; size >= 1; size /= 2)
+            {
+                RenderTexture step = RenderTexture.GetTemporary(size, size, 0, GraphicsFormat.R16G16B16A16_SFloat);
+                Graphics.Blit(source, step);
+                steps.Add(step);
+                source = step;
+            }
+
+            RenderTexture previous = RenderTexture.active;
+            RenderTexture.active = steps[^1];
+            var pixel = new Texture2D(1, 1, GraphicsFormat.R16G16B16A16_SFloat, TextureCreationFlags.None);
+            pixel.ReadPixels(new Rect(0f, 0f, 1f, 1f), 0, 0);
+            Color average = pixel.GetPixel(0, 0);
+            RenderTexture.active = previous;
+
+            Destroy(pixel);
+            foreach (RenderTexture step in steps)
+                RenderTexture.ReleaseTemporary(step);
+
+            return average * baseColor;
+        }
+    }
+}
