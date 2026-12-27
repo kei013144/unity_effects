@@ -5,7 +5,7 @@
 #   ./Tools/capture.ps1 -Name storm     1つだけ撮り直す
 #   ./Tools/capture.ps1 -Name storm -SkipRecording     撮影済みの絵から変換だけをやり直す
 param(
-    [string[]]$Name = @("glass_kick", "glass", "storm", "sand_wind", "sand_pile", "sand_steps", "sand_colors", "rebuild", "freeze"),
+    [string[]]$Name = @("glass_kick", "grass", "glass", "storm", "sand_wind", "sand_pile", "sand_steps", "sand_colors", "rebuild", "freeze"),
     [string]$Unity = "C:/Program Files/Unity/Hub/Editor/6000.7.1f1/Editor/Unity.exe",
     [string]$Output = "Media",
     [switch]$SkipRecording
@@ -18,12 +18,14 @@ if (-not [IO.Path]::IsPathRooted($Output)) { $Output = "$root/$Output" }
 New-Item -ItemType Directory -Force $Output, $frames | Out-Null
 
 # シーンを再生し、連番の絵を Recordings/<folder> に書き出す
+# scene は名前だけなら CharacterStage のシーン。ほかのフォルダは Assets からのパスで指定する
 function Save-Frames([string]$folder, [string]$scene, [string]$seconds, [string[]]$options = @()) {
     if ($SkipRecording) { return }
     if (Test-Path "$frames/$folder") { Remove-Item -Recurse -Force "$frames/$folder" }
+    if (-not $scene.Contains("/")) { $scene = "Assets/CharacterStage/Scenes/$scene" }
     $arguments = @("-batchmode", "-projectPath", "`"$root`"", "-logFile", "`"$frames/$folder.log`"",
         "-executeMethod", "UnityEffects.Capture.Editor.CaptureCommand.Record",
-        "-captureScene", "Assets/CharacterStage/Scenes/$scene.unity", "-captureSeconds", $seconds,
+        "-captureScene", "$scene.unity", "-captureSeconds", $seconds,
         "-captureFolder", "`"$frames/$folder`"") + $options
     $process = Start-Process $Unity $arguments -PassThru
     $null = $process.Handle
@@ -47,6 +49,10 @@ function Save-Video([string]$name, [int]$start, [int]$count, [int]$quality, [int
 $wide = "-captureQuality", "video", "-captureSize", "1920,1080"
 foreach ($item in $Name) {
     switch ($item) {
+        "grass" {
+            Save-Frames grass "Assets/Grassland/Scenes/Grassland" 22 "-captureQuality", "video", "-captureSize", "1920,816"
+            Save-Video grass 12 1200 42 880 "14M"
+        }
         "glass" {
             Save-Frames glass UnityChanGlass 30 "-captureQuality", "video", "-captureSize", "1920,816"
             Save-Video glass 24 1776 55 1000 "10M"
