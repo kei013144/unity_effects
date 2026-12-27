@@ -45,6 +45,14 @@ Varyings Vert(Attributes input)
     return output;
 }
 
+// 法線の長さが 0 だと normalize が壊れた値（NaN）を返し、ブルームで大きな光の玉になる。そのときは上向きで代える
+float3 GetFacingNormal(Varyings input, bool isFrontFace)
+{
+    float squared = dot(input.normalWS, input.normalWS);
+    float3 normalWS = squared > 1e-8 ? input.normalWS * rsqrt(squared) : float3(0.0, 1.0, 0.0);
+    return isFrontFace ? normalWS : -normalWS;
+}
+
 half4 SampleBaseAndClip(Varyings input)
 {
     half4 color = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv) * _BaseColor;
@@ -94,7 +102,7 @@ half DepthFrag(Varyings input) : SV_Target
 half4 DepthNormalsFrag(Varyings input, bool isFrontFace : SV_IsFrontFace) : SV_Target
 {
     SampleBaseAndClip(input);
-    return half4(PackNormalWSToTexture(normalize(input.normalWS) * (isFrontFace ? 1.0 : -1.0)), 0.0);
+    return half4(PackNormalWSToTexture(GetFacingNormal(input, isFrontFace)), 0.0);
 }
 #endif
 
