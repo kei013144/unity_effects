@@ -1,0 +1,43 @@
+#pragma kernel Size1
+#pragma kernel Size8
+#pragma kernel Size64
+#pragma kernel Size8x8
+
+// 組の大きさだけを変えた4つのカーネル。1画素分の仕事はどれも同じ
+RWTexture2D<float4> _Result;
+uint _Width;
+uint _Height;
+
+void DrawPixel(uint2 pixel)
+{
+    // 切り上げで余った分は、画像の外なので何もしない
+    if (pixel.x >= _Width || pixel.y >= _Height)
+        return;
+
+    float2 position = (pixel + 0.5) / float2(_Width, _Height);
+    _Result[pixel] = float4(position, 1.0 - position.x, 1.0);
+}
+
+[numthreads(1, 1, 1)]
+void Size1(uint3 id : SV_DispatchThreadID)
+{
+    DrawPixel(id.xy);
+}
+
+[numthreads(8, 1, 1)]
+void Size8(uint3 id : SV_DispatchThreadID)
+{
+    DrawPixel(id.xy);
+}
+
+[numthreads(64, 1, 1)]
+void Size64(uint3 id : SV_DispatchThreadID)
+{
+    DrawPixel(id.xy);
+}
+
+[numthreads(8, 8, 1)]
+void Size8x8(uint3 id : SV_DispatchThreadID)
+{
+    DrawPixel(id.xy);
+}
