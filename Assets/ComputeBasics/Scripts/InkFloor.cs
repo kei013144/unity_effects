@@ -41,6 +41,9 @@ namespace UnityEffects.ComputeBasics
 
         #endregion
 
+        /// <summary>床に貼っている画像。ほかのコンピュートシェーダーから塗るときに使う</summary>
+        public RenderTexture Texture => m_texture;
+
         private void OnEnable()
         {
             m_kernel = m_computeShader.FindKernel("Paint");
