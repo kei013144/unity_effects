@@ -78,7 +78,7 @@ namespace UnityEffects.Grassland
 
         [Header("風")]
         [Tooltip("風が吹いていく向き（度）。0 で奥（+Z）、90 で右（+X）")]
-        [SerializeField, Range(0f, 360f)] private float m_windAngle = 118f;
+        [SerializeField, Range(0f, 360f)] private float m_windAngle = 72f;
 
         [Tooltip("突風の帯が進む速さ（m/s）")]
         [SerializeField, Range(0f, 30f)] private float m_windSpeed = 8f;
@@ -107,6 +107,17 @@ namespace UnityEffects.Grassland
         /// 草が生える一番遠い距離（m）
         /// </summary>
         public static float Reach => k_firstRadius * (1 << (k_levelCount - 1));
+
+        /// <summary>
+        /// その場所の風。向きと強さは、草を倒している風と同じ
+        /// </summary>
+        public Vector3 GetWind(Vector3 position)
+        {
+            float angle = m_windAngle * Mathf.Deg2Rad;
+            Vector2 direction = new(Mathf.Sin(angle), Mathf.Cos(angle));
+            float gust = WindGust.GetStrength(new Vector2(position.x, position.z), direction, m_seconds * m_windSpeed);
+            return new Vector3(direction.x, 0f, direction.y) * (m_windStrength * (0.16f + 0.85f * gust));
+        }
 
         private void OnEnable()
         {
