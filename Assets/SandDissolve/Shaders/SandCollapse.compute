@@ -1,0 +1,373 @@
+#pragma kernel InitGrains
+#pragma kernel InitPile
+#pragma kernel MoveGrains
+#pragma kernel ApplyDeposit
+#pragma kernel RelaxPile
+
+#include "Assets/SandDissolve/Shaders/SandCollapseCommon.hlsl"
+
+// GPU の足し算は整数だけが安全に重ねられるので、高さを 100 万倍した整数で受け取る
+#define DEPOSIT_SCALE 1000000.0
+
+RWStructuredBuffer<Grain> _GrainsRW;
+RWStructuredBuffer<PileCell> _PileRW;
+RWStructuredBuffer<int> _Deposit;
+
+// マスごとの、最後に止まった粒の色
+RWStructuredBuffer<uint> _DepositColor;
+
+// 縦の列ごとの一番低い体の底、マスごとの地面の高さ
+StructuredBuffer<float> _ColumnBottom;
+StructuredBuffer<float> _Ground;
+
+// 雪崩れの計算ごとに変わる番号。毎回ちがう乱数を引くのに使う
+int _Iteration;
+
+// マスごとの条件。x = 真上にある固まった砂の底までの高さ（すき間に積もれる限界）、y = 崩れやすさのむら、z = 固まった砂の上面の高さ
+RWStructuredBuffer<float3> _CellInfo;
+
+// 傾きを調べる16方向。8方向だけだと、山が八角形のピラミッドになって稜線が見えてしまう
+static const int2 k_neighbors[16] =
+{
+    int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1), int2(1, 1), int2(-1, 1), int2(1, -1), int2(-1, -1),
+    int2(2, 1), int2(-2, 1), int2(2, -1), int2(-2, -1), int2(1, 2), int2(-1, 2), int2(1, -2), int2(-1, -2)
+};
+
+// 1回で流す割合。大きすぎると行き過ぎて波打つ
+static const float k_flowRate = 0.055;
+
+int _GrainCount;
+float _DeltaTime;
+float _DepositHeight;
+float _BodyFriction;
+float _PileFriction;
+float _StartSlope;
+float _StopSlope;
+
+// 風の速さと向き（m/s）、経過した秒数、中心からこれ以上離れた粒は消す距離
+float3 _Wind;
+float _WindSeconds;
+float _WindReach;
+
+// 粒を体の中に均等にばらまく。中身が詰まったボクセルを1つ選び、その箱の中のどこかに置く
+[numthreads(64, 1, 1)]
+void InitGrains(uint3 id : SV_DispatchThreadID)
+{
+    if ((int)id.x >= _GrainCount)
+        return;
+
+    uint index = GetGrainVoxel(id.x);
+    uint3 count = (uint3)_VoxelCount;
+    float3 voxel = float3(index % count.x, index / (count.x * count.z), (index / count.x) % count.z);
+    float3 random = float3(GrainRandom(id.x, 2), GrainRandom(id.x, 3), GrainRandom(id.x, 4));
+    float3 position = _VoxelOrigin + (voxel + random) * _VoxelSize;
+
+    Grain grain;
+    grain.position = position;
+    grain.contactSeconds = 0.0;
+    grain.velocity = 0.0;
+    grain.state = GRAIN_WAITING;
+    _GrainsRW[id.x] = grain;
+}
+
+[numthreads(8, 8, 1)]
+void InitPile(uint3 id : SV_DispatchThreadID)
+{
+    int index = id.y * _GridSize + id.x;
+    PileCell pile;
+    pile.height = _Ground[index];
+    pile.flow = 0.0;
+    pile.ground = _Ground[index];
+    pile.color = 0;
+    _PileRW[index] = pile;
+    _DepositColor[index] = 0;
+    _Deposit[index] = 0;
+    _CellInfo[index] = float3(1e5, 1.0, 1e5);
+}
+
+// 面に当たった粒の速度。めり込む向きを消し、強く押し付けられているほど横すべりも減らす（クーロン摩擦）
+float3 CollideVelocity(float3 velocity, float3 normal, float friction, float bounce)
+{
+    float into = dot(velocity, normal);
+    if (into >= 0.0)
+        return velocity;
+
+    float3 tangent = velocity - normal * into;
+    float speed = length(tangent);
+    tangent *= saturate(1.0 + friction * into / max(speed, 1e-5));
+    return tangent - normal * (into * bounce);
+}
+
+// その場所の風。まっすぐな風に渦を重ねる。渦は湧き出しも吸い込みもない式（ABC 流）なので、粒が一点に集まらない
+float3 GetWind(float3 position)
+{
+    float speed = length(_Wind);
+    if (speed < 0.01)
+        return 0.0;
+
+    float3 p = (position - _Wind * (_WindSeconds * 0.6)) * 3.0;
+    float3 swirl = float3(sin(p.z) + cos(p.y), sin(p.x) + cos(p.z), sin(p.y) + cos(p.x));
+    p = p.yzx * 2.7 + 1.3;
+    swirl += 0.5 * float3(sin(p.z) + cos(p.y), sin(p.x) + cos(p.z), sin(p.y) + cos(p.x));
+
+    // 地面の近くは、こすれて風が弱い
+    float ground = lerp(0.35, 1.0, saturate((position.y - _FloorY) / 0.25));
+    return (_Wind + swirl * (speed * 0.22)) * ground;
+}
+
+// 粒1つ分の体積を、周りの 3x3 マスに山なりに配る。amount が -1 なら取り去る
+void AddDeposit(float2 xz, float amount)
+{
+    int2 center = (int2)floor((xz - _GridOrigin) / _GridCellSize);
+    for (int y = -1; y <= 1; y++)
+    {
+        for (int x = -1; x <= 1; x++)
+        {
+            float weight = (x == 0 ? 0.5 : 0.25) * (y == 0 ? 0.5 : 0.25);
+            int2 cell = center + int2(x, y);
+            if (any(cell < 0) || any(cell >= _GridSize))
+                continue;
+
+            InterlockedAdd(_Deposit[cell.y * _GridSize + cell.x], (int)round(_DepositHeight * amount * weight * DEPOSIT_SCALE));
+        }
+    }
+}
+
+[numthreads(64, 1, 1)]
+void MoveGrains(uint3 id : SV_DispatchThreadID)
+{
+    if ((int)id.x >= _GrainCount)
+        return;
+
+    Grain grain = _GrainsRW[id.x];
+    float random = GrainRandom(id.x, 100);
+
+    if (grain.state == GRAIN_GONE)
+        return;
+
+    if (grain.state == GRAIN_WAITING)
+    {
+        // 固まっている面が自分より下がったら、支えを失って動き出す
+        if (grain.position.y < GetCutY(grain.position.xz) - random * 0.02)
+            return;
+
+        grain.state = GRAIN_MOVING;
+        grain.velocity = (float3(GrainRandom(id.x, 101), GrainRandom(id.x, 102), GrainRandom(id.x, 103)) - 0.5) * 0.3;
+    }
+
+    if (grain.state == GRAIN_SETTLED)
+    {
+        // 積もった粒。深く埋まった粒は動かさず、表面の粒だけ足元の雪崩れに乗せる
+        if (abs(grain.position.x - _CutCenter.x) > _WindReach || abs(grain.position.z - _CutCenter.z) > _WindReach)
+            return;
+
+        float surfaceY = _FloorY + SamplePile(grain.position.xz);
+        if (grain.position.y < surfaceY - _GrainRadius * 3.0)
+            return;
+
+        int2 cell = clamp((int2)floor((grain.position.xz - _GridOrigin) / _GridCellSize), 0, _GridSize - 1);
+        float flow = _Pile[cell.y * _GridSize + cell.x].flow;
+        float2 gradient = SamplePileGradient(grain.position.xz);
+
+        // 風が当たる斜面と、山の高い所の粒ほど飛ばされやすい。風下の斜面は山の陰になる
+        float speed = length(_Wind.xz);
+        float facing = dot(_Wind.xz / max(speed, 0.01), gradient);
+        float exposure = saturate(0.35 + facing * 1.2) + saturate((surfaceY - _FloorY) * 1.5);
+        float liftChance = saturate((speed - 2.0) * 0.35) * exposure * _DeltaTime * 6.0;
+        if (GrainRandom(id.x, 1000u + (uint)(_WindSeconds * 120.0)) < liftChance)
+        {
+            // 自分の体積を砂山から持ち去って、また飛び始める
+            AddDeposit(grain.position.xz, -1.0);
+            grain.state = GRAIN_MOVING;
+            grain.contactSeconds = 0.0;
+            grain.position.y = surfaceY + 0.01;
+            grain.velocity = _Wind * 0.25 + float3(0.0, 0.5 + 1.8 * random, 0.0);
+            _GrainsRW[id.x] = grain;
+            return;
+        }
+
+        grain.position.xz -= gradient * (flow * (0.3 + random) * _DeltaTime);
+        grain.position.y = min(grain.position.y, _FloorY + SamplePile(grain.position.xz) + _GrainRadius * 0.4);
+        _GrainsRW[id.x] = grain;
+        return;
+    }
+
+    grain.velocity.y -= 9.81 * _DeltaTime;
+    grain.velocity *= 1.0 - 0.3 * _DeltaTime;
+
+    // 風との速さの差だけ押される。軽い粒ほど風に早くなじむ
+    float3 wind = GetWind(grain.position);
+    if (any(wind != 0.0))
+        grain.velocity += (wind - grain.velocity) * ((2.0 + 3.0 * random) * _DeltaTime);
+
+    grain.position += grain.velocity * _DeltaTime;
+
+    float2 fromCenter = grain.position.xz - _CutCenter.xz;
+    if (dot(fromCenter, fromCenter) > _WindReach * _WindReach)
+    {
+        grain.state = GRAIN_GONE;
+        _GrainsRW[id.x] = grain;
+        return;
+    }
+
+    // まだ固まっている砂の上をすべり、ふちからこぼれ落ちる
+    float cutY = GetCutY(grain.position.xz);
+    float density = grain.position.y < cutY + 0.02 ? SampleDensity(grain.position) : 0.0;
+    if (density > 0.5)
+    {
+        float2 e = float2(0.02, 0.0);
+        float2 cutGradient = float2(GetCutY(grain.position.xz + e.xy) - cutY, GetCutY(grain.position.xz + e.yx) - cutY) / e.x;
+        float3 cutNormal = normalize(float3(-cutGradient.x, 1.0, -cutGradient.y));
+
+        // 粒ごとに浮かせる高さを変え、流れに厚みを持たせる
+        float cutDistance = (grain.position.y - cutY - random * _GrainRadius * 4.0) * cutNormal.y;
+        if (cutDistance < 0.0)
+        {
+            // 詰まり具合が減っていく向きが、体の外側の向き
+            float3 step = float3(_VoxelSize, 0.0, 0.0);
+            float3 inward = float3(
+                SampleDensity(grain.position + step.xyy) - SampleDensity(grain.position - step.xyy),
+                SampleDensity(grain.position + step.yxy) - SampleDensity(grain.position - step.yxy),
+                SampleDensity(grain.position + step.yyx) - SampleDensity(grain.position - step.yyx));
+            float bodyDistance = -(density - 0.5) * 2.0 * _VoxelSize;
+
+            // 上の面のほうが近いか、奥すぎて外の向きが分からない粒は、上の面に乗せる
+            bool isTop = cutDistance > bodyDistance || dot(inward, inward) < 0.01;
+            float3 normal = isTop ? cutNormal : -normalize(inward);
+            grain.position -= normal * (isTop ? cutDistance : bodyDistance);
+            grain.velocity = CollideVelocity(grain.velocity, normal, _BodyFriction * (0.7 + 0.6 * random), 0.1);
+        }
+    }
+
+    // 砂山か床に当たる
+    float pileY = _FloorY + SamplePile(grain.position.xz) + _GrainRadius * 0.4;
+    if (grain.position.y < pileY - 0.04)
+    {
+        // 砂山の奥に埋まった粒。表面へ押し出すと噴水のように見えるので、その場で山の一部にする
+        grain.state = GRAIN_SETTLED;
+        grain.velocity = 0.0;
+        AddDeposit(grain.position.xz, 1.0);
+    }
+    else if (grain.position.y <= pileY)
+    {
+        float2 gradient = SamplePileGradient(grain.position.xz);
+        float3 pileNormal = normalize(float3(-gradient.x, 1.0, -gradient.y));
+        grain.position.y = pileY;
+        grain.velocity = CollideVelocity(grain.velocity, pileNormal, _PileFriction, 0.12 * random);
+        grain.velocity *= 1.0 - 3.0 * _DeltaTime;
+        grain.contactSeconds += _DeltaTime;
+
+        // 遅くなったら止まり、自分の体積を砂山に渡す。止まれない粒も2秒で渡す
+        bool isSlow = grain.contactSeconds > 0.05 && dot(grain.velocity, grain.velocity) < 0.04;
+        if (isSlow || (grain.contactSeconds > 2.0 && dot(_Wind, _Wind) < 4.0))
+        {
+            grain.state = GRAIN_SETTLED;
+            grain.velocity = 0.0;
+            AddDeposit(grain.position.xz, 1.0);
+
+            // 色は足し合わせず、最後の1粒の色をそのまま残す。平均すると全部にごった色になってしまう
+            int2 cell = (int2)floor((grain.position.xz - _GridOrigin) / _GridCellSize);
+            if (all(cell >= 0) && all(cell < _GridSize))
+                _DepositColor[cell.y * _GridSize + cell.x] = _VoxelColors[GetGrainVoxel(id.x)];
+        }
+    }
+
+    _GrainsRW[id.x] = grain;
+}
+
+// 受け取った体積を砂山に足し、マスごとの条件を更新する
+[numthreads(8, 8, 1)]
+void ApplyDeposit(uint3 id : SV_DispatchThreadID)
+{
+    int index = id.y * _GridSize + id.x;
+    PileCell pile = _PileRW[index];
+    pile.height += _Deposit[index] / DEPOSIT_SCALE;
+
+    // 雪崩れで山がならされると、粒の居場所と山の高さが少しずれる。強い風では、粒がいない薄い砂も削っておく
+    float thin = saturate(1.0 - (pile.height - pile.ground) / 0.03);
+    pile.height = max(pile.height - saturate(length(_Wind) * 0.2 - 0.6) * thin * 0.02 * _DeltaTime, pile.ground);
+    pile.color = _DepositColor[index] != 0 ? _DepositColor[index] : pile.color;
+    _PileRW[index] = pile;
+    _Deposit[index] = 0;
+    _DepositColor[index] = 0;
+
+    float2 xz = _GridOrigin + (id.xy + 0.5) * _GridCellSize;
+    int2 column = (int2)floor((xz - _VoxelOrigin.xz) / _VoxelSize);
+    bool isUnderBody = all(column >= 0) && all(column < (int2)_VoxelCount.xz);
+    float underY = isUnderBody ? _ColumnBottom[column.y * (int)_VoxelCount.x + column.x] : 1e5;
+    float ceiling = 1e5;
+    float top = 1e5;
+    if (underY < 1e4)
+    {
+        float cutY = GetCutY(xz);
+
+        // 砂山が固まっている砂の上面まで届いたマスは、ひと続きの砂とみなす
+        if (cutY > underY && _FloorY + pile.height < cutY)
+        {
+            ceiling = max(underY - _FloorY, pile.ground);
+            top = cutY - _FloorY;
+        }
+    }
+
+    _CellInfo[index] = float3(ceiling, 0.8 + 0.24 * ValueNoise(float3(xz * 4.0, 3.0)) + 0.16 * ValueNoise(float3(xz * 13.0, 11.0)), top);
+}
+
+// 隣との傾きが安息角を超えたら、超えた分を低いほうへ流す
+// 出す側と受け取る側が同じ式で同じ量を計算するので、砂の総量は変わらない
+[numthreads(8, 8, 1)]
+void RelaxPile(uint3 id : SV_DispatchThreadID)
+{
+    int2 cell = id.xy;
+    int index = cell.y * _GridSize + cell.x;
+    PileCell self = _Pile[index];
+    uint color = self.color;
+    float3 selfInfo = _CellInfo[index];
+    float change = 0.0;
+    bool hasMoved = false;
+
+    for (int i = 0; i < 16; i++)
+    {
+        int2 offset = k_neighbors[i];
+        int2 other = cell + offset;
+        if (any(other < 0) || any(other >= _GridSize))
+            continue;
+
+        int otherIndex = other.y * _GridSize + other.x;
+        PileCell neighbor = _Pile[otherIndex];
+        float3 neighborInfo = _CellInfo[otherIndex];
+        float difference = neighbor.height - self.height;
+
+        // 止まっている砂は急な角度まで耐え、動き出した砂はゆるい角度になるまで止まらない
+        float slope = max(self.flow, neighbor.flow) > 0.0 ? _StopSlope : _StartSlope;
+        float limit = slope * 0.5 * (selfInfo.y + neighborInfo.y) * _GridCellSize * length((float2)offset);
+        float excess = abs(difference) - limit;
+        if (excess <= 0.0)
+            continue;
+
+        float room = difference > 0.0 ? selfInfo.x - self.height : neighborInfo.x - neighbor.height;
+        float amount = min(excess * k_flowRate, max(room, 0.0) / 16.0);
+
+        // 固まった砂の上面より高い砂は、その上へ流れ込む。止めると逃げ場を失い、塔のように積み上がってしまう
+        float source = max(self.height, neighbor.height);
+        float receiverTop = difference > 0.0 ? selfInfo.z : neighborInfo.z;
+        amount = max(amount, (source - receiverTop - limit) * k_flowRate);
+
+        // 出せるのは、地面の上に実際にある砂だけ。地面の段差そのものは流れない
+        float available = difference > 0.0 ? neighbor.height - neighbor.ground : self.height - self.ground;
+        amount = min(amount, max(available, 0.0) / 16.0);
+
+        // 流れ込んだ砂は表面を覆う。量が多いほど高い確率で、上から来た粒の色に入れ替わる
+        bool isCovered = difference > 0.0 && neighbor.color != 0 && GrainRandom(index * 16 + i, _Iteration) < amount / 0.004;
+        color = isCovered ? neighbor.color : color;
+
+        change += difference > 0.0 ? amount : -amount;
+        hasMoved = hasMoved || amount > 1e-5;
+    }
+
+    // 範囲の端に届いた砂は外へこぼれたとみなす。ためると壁になってしまう
+    bool isBorder = any(cell == 0) || any(cell == _GridSize - 1);
+    self.height = isBorder ? self.ground : self.height + change;
+    self.flow = hasMoved ? 1.0 : max(self.flow - 0.02, 0.0);
+    self.color = color;
+    _PileRW[index] = self;
+}
