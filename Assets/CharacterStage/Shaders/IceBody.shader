@@ -24,7 +24,9 @@ Shader "UnityEffects/IceBody"
             #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment Frag
-            #pragma shader_feature_local _ _DEBRIS
+
+            // 破片のマテリアルは実行中に作る。shader_feature だと、使う素材が無いとみなされてビルドで消えてしまう
+            #pragma multi_compile_local _ _DEBRIS
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
@@ -42,7 +44,7 @@ Shader "UnityEffects/IceBody"
             half4 Frag(Varyings input, bool isFrontFace : SV_IsFrontFace) : SV_Target
             {
                 half4 baseColor = SampleBaseAndClip(input);
-                float3 normalWS = normalize(input.normalWS) * (isFrontFace ? 1.0 : -1.0);
+                float3 normalWS = GetFacingNormal(input, isFrontFace);
                 float3 rest = input.rest.xyz;
 
                 // 凍った所と凍っていない所の境目を、ノイズでぎざぎざにする
@@ -85,7 +87,7 @@ Shader "UnityEffects/IceBody"
             #pragma target 4.5
             #pragma vertex ShadowVert
             #pragma fragment ShadowFrag
-            #pragma shader_feature_local _ _DEBRIS
+            #pragma multi_compile_local _ _DEBRIS
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             #define BODY_PASS_SHADOW
             #include "Assets/CharacterStage/Shaders/BodyEffect.hlsl"
@@ -103,7 +105,7 @@ Shader "UnityEffects/IceBody"
             #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment DepthFrag
-            #pragma shader_feature_local _ _DEBRIS
+            #pragma multi_compile_local _ _DEBRIS
             #define BODY_PASS_DEPTH
             #include "Assets/CharacterStage/Shaders/BodyEffect.hlsl"
             ENDHLSL
@@ -119,7 +121,7 @@ Shader "UnityEffects/IceBody"
             #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment DepthNormalsFrag
-            #pragma shader_feature_local _ _DEBRIS
+            #pragma multi_compile_local _ _DEBRIS
             #define BODY_PASS_DEPTH
             #include "Assets/CharacterStage/Shaders/BodyEffect.hlsl"
             ENDHLSL
