@@ -1,0 +1,102 @@
+#pragma kernel Emit
+#pragma kernel Move
+
+#include "Assets/CharacterStage/Shaders/ImpactParticle.hlsl"
+
+RWStructuredBuffer<Particle> _ParticlesRW;
+StructuredBuffer<float4> _Edges;
+int _EdgeCount;
+int _First;
+int _Count;
+int _Capacity;
+int _Kind;
+int _Seed;
+float3 _Origin;
+float3 _Direction;
+float _DeltaTime;
+float _FloorY;
+
+#define TAU 6.2831853
+
+float NextRandom(inout uint state)
+{
+    state = state * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28) + 4u)) ^ state) * 277803737u;
+    return ((word >> 22) ^ word) / 4294967295.0;
+}
+
+float3 RandomDirection(inout uint state)
+{
+    float y = NextRandom(state) * 2.0 - 1.0;
+    float angle = NextRandom(state) * TAU;
+    return float3(cos(angle) * sqrt(1.0 - y * y), y, sin(angle) * sqrt(1.0 - y * y));
+}
+
+[numthreads(64, 1, 1)]
+void Emit(uint3 id : SV_DispatchThreadID)
+{
+    if ((int)id.x >= _Count)
+        return;
+
+    uint state = id.x * 7919u + (uint)_Seed * 104729u + 17u;
+    NextRandom(state);
+    Particle particle;
+    particle.kind = _Kind;
+    particle.random = NextRandom(state);
+    particle.age = 0.0;
+    particle.position = _Origin;
+    float r1 = NextRandom(state);
+    float r2 = NextRandom(state);
+    float r3 = NextRandom(state);
+    float3 any = RandomDirection(state);
+
+    // 割れ目の線があれば、その上の1点から飛ばす。衝撃点に近いほど勢いよく飛ぶ
+    float power = 1.0;
+    if (_EdgeCount > 0)
+    {
+        int edge = min((int)(r1 * _EdgeCount), _EdgeCount - 1);
+        particle.position = lerp(_Edges[edge * 2].xyz, _Edges[edge * 2 + 1].xyz, r2);
+        power = 0.25 + exp(-distance(particle.position, _Origin) * 1.6);
+        any = normalize(any + (particle.position - _Origin) * 1.5);
+    }
+
+    if (_Kind == KIND_SPARK)
+    {
+        particle.velocity = normalize(_Direction * 1.1 + any) * (1.0 + 8.0 * r3 * r3) * power;
+        particle.radius = 0.0011 + 0.0022 * particle.random * particle.random;
+        particle.life = 0.25 + 1.0 * r1 * r3 + 0.3 * r2;
+        particle.drag = 1.6;
+    }
+    else
+    {
+        particle.velocity = (_Direction * r3 + any * 0.7) * (0.4 + 2.4 * r3) * power;
+        particle.radius = 0.0016 + 0.0035 * particle.random * particle.random;
+        particle.life = 0.8 + 1.6 * r2;
+        particle.drag = 1.2;
+    }
+
+    _ParticlesRW[(_First + id.x) % _Capacity] = particle;
+}
+
+[numthreads(64, 1, 1)]
+void Move(uint3 id : SV_DispatchThreadID)
+{
+    Particle particle = _ParticlesRW[id.x];
+    if (particle.life <= 0.0 || particle.age >= particle.life)
+        return;
+
+    int kind = (int)particle.kind;
+    particle.age += _DeltaTime;
+    particle.velocity.y -= (kind == KIND_SPARK ? 9.8 : 4.0) * _DeltaTime;
+    particle.velocity *= exp(-particle.drag * _DeltaTime);
+    particle.position += particle.velocity * _DeltaTime;
+
+    // 床で跳ねる。跳ねるたびに勢いを失う
+    if (particle.position.y < _FloorY + 0.004 && particle.velocity.y < 0.0)
+    {
+        particle.position.y = _FloorY + 0.004;
+        particle.velocity = float3(particle.velocity.x * 0.6, -particle.velocity.y * 0.42, particle.velocity.z * 0.6);
+    }
+
+    _ParticlesRW[id.x] = particle;
+}
