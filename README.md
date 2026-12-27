@@ -1,0 +1,254 @@
+# unity_effects
+
+![Unity](https://img.shields.io/badge/Unity-6.7%20LTS-black?logo=unity)
+![URP](https://img.shields.io/badge/URP-17.7.0-blue)
+![Graphics API](https://img.shields.io/badge/API-DirectX%2012-green)
+![Ray Tracing](https://img.shields.io/badge/Ray%20Tracing-Inline%20(RayQuery)-orange)
+
+Unity 6.7 LTS と URP で制作した、キャラクターエフェクトの作品集です。
+コンピュートシェーダーによる粒子計算と、インラインレイトレーシングを中心に扱っています。
+
+![風で砂になって吹き飛ぶキャラクター](Media/sand_wind.gif)
+
+- 524,288 粒の砂を GPU で計算し、CPU への読み戻しを行わずに描画
+- 安息角 34° / 30° の雪崩れモデルにより、砂山が自然な傾きで静止
+- 髪や服の色を 1 粒ごとに引き継ぎ、混色による濁りを回避
+- 表面だけのメッシュをボクセル化し、中身の詰まった体として崩壊
+- 風の抗力と渦、積もった砂の再飛散
+- `RayTracingAccelerationStructure` と `RayQuery` による、床への映り込みとレーザーの影
+- 経過時間だけで位置が決まる、状態を持たない立方体の分解と再構築
+- メッシュを実行時に分割し、厚みのある破片として剛体シミュレーションへ接続
+- IK による足の接地と、太ももに追従するスカートの補正
+- 市販のエフェクト素材を使わず、C# と HLSL で実装
+
+## 目次
+
+- [動作環境](#動作環境)
+- [はじめかた](#はじめかた)
+- [砂と風](#砂と風)
+- [砂の崩落と堆積](#砂の崩落と堆積)
+- [レーザーによる分解と再構築](#レーザーによる分解と再構築)
+- [凍結と粉砕](#凍結と粉砕)
+- [ステージとレイトレーシング](#ステージとレイトレーシング)
+- [キャラクターの接地](#キャラクターの接地)
+- [制作中に解決した問題](#制作中に解決した問題)
+- [確認状況と今後の課題](#確認状況と今後の課題)
+- [フォルダ構成](#フォルダ構成)
+- [ライセンス](#ライセンス)
+
+## 動作環境
+
+| 項目 | 内容 |
+| --- | --- |
+| Unity | 6000.7.1f1（Unity 6.7 LTS） |
+| レンダーパイプライン | Universal Render Pipeline 17.7.0、Linear |
+| グラフィックス API | DirectX 12 |
+| 確認した環境 | Windows 11、GeForce RTX 4070 |
+
+レイトレーシングに対応していない GPU では、床への体の映り込みとレーザーの影を省いて描画する設計です。ただし、非対応の実機では未確認です。
+
+## はじめかた
+
+1. リポジトリをクローンし、Unity Hub から 6000.7.1f1 で開きます。
+2. `Assets/CharacterStage/Scenes/` のシーンを開き、Play を押します。
+
+| シーン | 内容 |
+| --- | --- |
+| `UnityChanSandWind` | 風で吹き飛ぶ砂 |
+| `UnityChanSand` | 崩れて積もる砂 |
+| `UnityChanRebuild` | レーザーによる分解と再構築 |
+| `UnityChanFreeze` | 凍結と粉砕 |
+
+エフェクトは、キャラクターに付けたコンポーネントとして独立しています。設定項目には、値を変えたときの変化を日本語のツールチップで記載しています。
+
+## 砂と風
+
+冒頭の映像の作品です。砂の計算 `SandCollapse` に、風の `SandWind` を追加しています。
+風上から体が削れ、積もった砂も突風で再び舞い上がります。
+
+風は速度として直接与えず、砂との速度差に比例する力として加えています。粒ごとに係数を変えているため、流れに自然なばらつきが出ます。
+
+```hlsl
+// 風との速さの差だけ押される。軽い粒ほど風に早くなじむ
+float3 wind = GetWind(grain.position);
+if (any(wind != 0.0))
+    grain.velocity += (wind - grain.velocity) * ((2.0 + 3.0 * random) * _DeltaTime);
+```
+
+積もった粒は、風速、斜面の向き、砂山の高さから飛びやすさを求めます。飛んだ粒の体積は砂山から差し引きます。
+
+| 設定 | 値 | 内容 |
+| --- | --- | --- |
+| `Direction Degrees` | 80 | 風向き。90 で画面の右 |
+| `Speed` | 7 m/s | 最大風速 |
+| `Lift` | 0.15 | 上向きの風の割合 |
+| `Gust` | 0.35 | 強弱の揺らぎ |
+| `Windward Erosion` | 1.5 | 風上から先に崩れる度合い |
+
+- C#：[`SandWind.cs`](Assets/SandDissolve/Scripts/SandWind.cs)
+- シェーダー：[`SandCollapse.compute`](Assets/SandDissolve/Shaders/SandCollapse.compute)
+
+## 砂の崩落と堆積
+
+![砂になって崩れ、山として残る様子](Media/sand_pile.gif)
+
+粒の運動と、砂山の形を分けて計算しています。粒どうしの衝突を解く代わりに、静止した粒の体積を高さマップへ渡し、斜面の雪崩れとして処理します。
+
+1. `MoveGrains`：重力、風、体と砂山への接触を計算し、静止した粒を堆積させる
+2. `ApplyDeposit`：堆積した体積を 256 × 256 の高さマップに加える
+3. `RelaxPile`：16 方向の隣と比べ、安息角を超えた分を低い側へ流す
+
+34° を超えると崩れ始め、30° を下回るまで流れ続けます。始まりと終わりの角度を分けることで、砂がたまってから一気に崩れる動きになります。
+
+![落下、堆積、雪崩れの比較](Media/sand_steps.gif)
+
+上の映像は、左から落下のみ、堆積まで、雪崩れまでを有効にした結果です。`Step` で切り替えられます。
+
+| 設定 | 値 | 内容 |
+| --- | --- | --- |
+| `Grain Count` | 524,288 | 粒の数 |
+| `Voxel Resolution` | 128 | 体を区切る細かさ |
+| `Repose Angle` | 34° | 崩れ始める角度 |
+| `Avalanche Angle` | 4° | 止まるまでに緩む角度 |
+| 計算の刻み | 1/120 秒 | 固定。1 刻みにつき雪崩れを 24 回反復 |
+
+![元の色を残した砂山](Media/sand_colors.png)
+
+色は平均せず、最後に積もった粒の色を残します。流れ込む砂の量に応じて確率的に入れ替えるため、髪の金色や袖の水色が残ります。
+
+- C#：[`SandCollapse.cs`](Assets/SandDissolve/Scripts/SandCollapse.cs)、[`SandBodyVoxels.cs`](Assets/SandDissolve/Scripts/SandBodyVoxels.cs)
+- シェーダー：[`SandCollapse.compute`](Assets/SandDissolve/Shaders/SandCollapse.compute)、[`SandCollapse.shader`](Assets/SandDissolve/Shaders/SandCollapse.shader)
+
+## レーザーによる分解と再構築
+
+![レーザーで立方体に分かれ、元に戻る様子](Media/rebuild.gif)
+
+レーザーが通過した高さから体を立方体に分け、足元から組み立て直します。
+
+立方体は `Graphics.RenderPrimitives` で描画し、頂点バッファを使いません。位置は経過時間と乱数だけから頂点シェーダーで求めます。前のフレームの状態に依存しないため、同じ時刻なら必ず同じ形になります。
+
+```hlsl
+// 上から順に離れ、下から順に戻る
+float leave = _ScanTimes.y * (1.0 - height);
+float back = _ScanTimes.z + _ScanTimes.w * height;
+```
+
+レーザーは線状の光源として扱い、1 ピクセルあたり 10 点へシャドウレイを飛ばします。サンプル点は見込み角が等間隔になるように選び、少ない本数でもノイズを抑えています。
+
+| 設定 | 値 | 内容 |
+| --- | --- | --- |
+| `Voxel Resolution` | 72 | 身長方向の分割数 |
+| `Scan Seconds` | 2.2 秒 | 分解にかける時間 |
+| `Rebuild Seconds` | 2.2 秒 | 再構築にかける時間 |
+| `Fly Distance` | 0.45 m | 外へ広がる距離 |
+| `Scan Color` | HDR (0.05, 1.1, 3.0) | 発光色 |
+
+- C#：[`LaserRebuild.cs`](Assets/CharacterStage/Scripts/LaserRebuild.cs)
+- シェーダー：[`ScanVoxels.shader`](Assets/CharacterStage/Shaders/ScanVoxels.shader)、[`ScanBody.shader`](Assets/CharacterStage/Shaders/ScanBody.shader)
+
+## 凍結と粉砕
+
+![足元から凍り、砕ける様子](Media/freeze.gif)
+
+足元から霜を広げ、凍りきった時点のポーズでメッシュを分割します。
+
+- 分割：表面の三角形を、最も近い種の点ごとにまとめるボロノイ分割
+- 厚み：内側の面と割れ目の側面を生成し、14 mm の板にする
+- 物理：破片ごとに凸の `MeshCollider` と `Rigidbody` を設定
+- 映り込み：破片を加速構造に追加し、落下中も床へ映す
+
+霜の筋は、2 つのノイズの差が小さい場所を細く抜き出して描いています。テクスチャは追加していません。
+
+| 設定 | 値 | 内容 |
+| --- | --- | --- |
+| `Piece Count` | 160 | 分割に使う種の数 |
+| `Thickness` | 0.014 m | 氷の厚み |
+| `Freeze Seconds` | 2 秒 | 凍結にかける時間 |
+| `Burst Speed` | 1.1 m/s | 破片が飛ぶ速さ |
+| `Seed` | 7 | 割れ方を決める番号 |
+
+- C#：[`FreezeShatter.cs`](Assets/CharacterStage/Scripts/FreezeShatter.cs)、[`PosedBody.cs`](Assets/CharacterStage/Scripts/PosedBody.cs)
+- シェーダー：[`IceBody.shader`](Assets/CharacterStage/Shaders/IceBody.shader)
+
+## ステージとレイトレーシング
+
+床の映り込みとレーザーの影は、フラグメントシェーダーからインラインでレイを飛ばして求めます。レイトレーシング専用のパスやシェーダーテーブルは使っていません。
+
+キャラクターはスキニングで毎フレーム変形するため、`DynamicGeometry` として登録し、`LateUpdate` で加速構造を更新します。
+
+```csharp
+part.rayTracingMode = part is SkinnedMeshRenderer
+    ? RayTracingMode.DynamicGeometry
+    : RayTracingMode.DynamicTransform;
+
+m_accelStruct.Build();
+Shader.SetGlobalRayTracingAccelerationStructure(s_accelStructId, m_accelStruct);
+```
+
+砂になって消えた部分は、レイの交差判定の中で除外します。見えている形と、床に映る形が一致します。
+
+```hlsl
+if (!isBody || _SandCutEnabled < 0.5 || position.y < GetCutY(position.xz))
+    query.CommitNonOpaqueTriangleHit();
+```
+
+升目はテクスチャを使わず、シェーダーで計算しています。1 ピクセルより細い線は、太さを保って濃度を下げ、遠方のちらつきを抑えます。
+
+| マテリアル `TrainingGrid` | 値 | 内容 |
+| --- | --- | --- |
+| `_CellSize` | 0.5 m | 太い線の間隔 |
+| `_Divisions` | 5 | 太い線の間の分割数 |
+| `_Reflection` | 0.9 | 映り込みの強さ。浅い角度ほど強く反射 |
+| `_ShadowDarkness` | 0.55 | 影の濃さ |
+
+- C#：[`StageRayTracing.cs`](Assets/CharacterStage/Scripts/StageRayTracing.cs)
+- シェーダー：[`StageRayTracing.hlsl`](Assets/CharacterStage/Shaders/StageRayTracing.hlsl)、[`TrainingGrid.shader`](Assets/CharacterStage/Shaders/TrainingGrid.shader)
+
+## キャラクターの接地
+
+- [`FootGroundIk.cs`](Assets/CharacterStage/Scripts/FootGroundIk.cs)：足元の高さと傾きを調べ、Humanoid の IK で足を合わせます。
+- [`SkirtFollow.cs`](Assets/CharacterStage/Scripts/SkirtFollow.cs)：スカートの動きを持たないモーションに対し、太ももの回転を伝えて脚の突き抜けを抑えます。
+
+## 制作中に解決した問題
+
+| 現象 | 原因 | 対応 |
+| --- | --- | --- |
+| 砂山に尖った柱が残る | 残っている体の真下へ砂が流れ込めない | 体の上面より高い砂は流れ込めるように変更 |
+| 砂山が角ばる | 砂の流れる方向が 8 方向のみ | 16 方向に拡張 |
+| 風下に砂の壁ができる | 計算範囲の端で砂が止まる | 端に届いた砂を範囲外へ出たものとして除去 |
+| 床と壁が描画されない | レイを使うフラグメント側だけにキーワードを付けた | 頂点側にも同じキーワードを付けて解決 |
+
+## 確認状況と今後の課題
+
+エディターの Play Mode で、上記 4 シーンがエラーなく動作することを確認しています。
+
+- [ ] GPU 処理時間の計測と最適化
+- [ ] ビルドした実行ファイルでの確認
+- [ ] ほかのキャラクターでの確認
+- [ ] 水面の表現
+
+## フォルダ構成
+
+| パス | 内容 |
+| --- | --- |
+| `Assets/SandDissolve/` | 砂と風の C#、シェーダー |
+| `Assets/CharacterStage/` | ステージ、分解、凍結、接地、各シーン |
+| `Assets/UnityChan/` | ユニティちゃんの素材とライセンス文書 |
+| `Media/` | README の画像と映像 |
+
+## ライセンス
+
+### ユニティちゃん
+
+© Unity Technologies Japan/UCL
+
+このリポジトリには、ユニティちゃんの 3D モデル、モーション、テクスチャが含まれています。
+これらのアセットは、『[ユニティちゃんライセンス](http://unity-chan.com/download/license.html)』で提供されています。ご利用の際は、『[キャラクター利用のガイドライン](http://unity-chan.com/download/guideline.html)』も併せてご確認ください。
+
+- ライセンス全文：[`Assets/UnityChan/License/`](Assets/UnityChan/License/)
+- 入手元：[unity3d-jp/Temprun_with_unitychan](https://github.com/unity3d-jp/Temprun_with_unitychan)
+- 本作品は個人による二次創作であり、公式の製品ではありません。
+
+### ソースコード
+
+C# とシェーダーの利用条件は、現時点では定めていません。利用を希望される場合は、事前にご連絡ください。
