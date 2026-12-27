@@ -48,6 +48,11 @@ namespace UnityEffects.CharacterStage
 
         #endregion
 
+        /// <summary>
+        /// 体の形。レイトレーシングが使えないときは null
+        /// </summary>
+        public RayTracingAccelerationStructure AccelerationStructure => m_useRayTracing ? m_accelStruct : null;
+
         private void OnEnable()
         {
             m_rayTracedKeyword = GlobalKeyword.Create("_STAGE_RAY_TRACED");
