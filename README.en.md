@@ -1,0 +1,311 @@
+# unity_effects
+
+![Unity](https://img.shields.io/badge/Unity-6.7%20LTS-black?logo=unity)
+![URP](https://img.shields.io/badge/URP-17.7.0-blue)
+![Graphics API](https://img.shields.io/badge/API-DirectX%2012-green)
+![Ray Tracing](https://img.shields.io/badge/Ray%20Tracing-Inline%20(RayQuery)-orange)
+[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+
+[日本語](README.md) | **English**
+
+A collection of real-time character effects built with Unity 6.7 LTS and URP.
+The work centers on physics in compute shaders and inline ray tracing.
+
+[![Time stops in a thunderstorm while the camera orbits the character](Media/storm.webp)](Media/storm.mp4)
+
+All footage is rendered in Unity. Select an image to open the 1920-pixel-wide, 60 fps video file.
+
+- A 1024 × 1024 water surface driven by the wave equation, with caustics from refracted light
+- One ray per raindrop decides whether it splashes on the body or on the water
+- Lightning is treated as a line light, with ray-traced body shadows and reflections on the water
+- 524,288 sand grains simulated and drawn on the GPU, with no readback to the CPU
+- An avalanche model with 34° / 30° repose angles, so piles settle at a natural slope
+- Every grain keeps the color of the hair or clothing it came from, which avoids muddy blending
+- The surface-only mesh is voxelized, so the body collapses as a solid volume
+- Wind drag and turbulence, which also lift sand that has already settled
+- Floor reflections, laser lighting and laser shadows with `RayTracingAccelerationStructure` and `RayQuery`
+- Stateless cubes for disassembly and rebuild, positioned from elapsed time alone
+- Runtime mesh fracture into thick shards, driven by rigid body physics
+- Foot placement with IK, and a skirt correction that follows the thighs
+- Written in C# and HLSL, without commercial effect assets
+
+## Table of Contents
+
+- [Requirements](#requirements)
+- [Getting Started](#getting-started)
+- [Storm](#storm)
+- [Sand and Wind](#sand-and-wind)
+- [Sand Collapse and Piling](#sand-collapse-and-piling)
+- [Laser Disassembly and Rebuild](#laser-disassembly-and-rebuild)
+- [Freeze and Shatter](#freeze-and-shatter)
+- [Stage and Ray Tracing](#stage-and-ray-tracing)
+- [Character Grounding](#character-grounding)
+- [Problems Solved](#problems-solved)
+- [Performance](#performance)
+- [Reproducing the Footage](#reproducing-the-footage)
+- [Folder Structure](#folder-structure)
+- [License](#license)
+
+## Requirements
+
+| Item | Details |
+| --- | --- |
+| Unity | 6000.7.1f1 (Unity 6.7 LTS) |
+| Render pipeline | Universal Render Pipeline 17.7.0, Linear |
+| Graphics API | DirectX 12 |
+| Tested on | Windows 11, GeForce RTX 4070 |
+
+On a GPU without ray tracing, the project is designed to draw without the reflections and light occlusion. The tested environment is the one listed above.
+
+## Getting Started
+
+1. Clone the repository and open it from Unity Hub with 6000.7.1f1.
+2. Open a scene in `Assets/CharacterStage/Scenes/` and press Play.
+
+| Scene | Content |
+| --- | --- |
+| `UnityChanStorm` | Rain, lightning and water |
+| `UnityChanSandWind` | Sand blown away by wind |
+| `UnityChanSand` | Sand that collapses and piles up |
+| `UnityChanRebuild` | Laser disassembly and rebuild |
+| `UnityChanFreeze` | Freeze and shatter |
+
+Each effect is a self-contained component on the character. Code comments and Inspector tooltips are written in Japanese.
+
+## Storm
+
+A 14-second sequence that combines rain, lightning, water and a wet character. It has four shots. At the second strike, time almost stops and only the camera moves around the character.
+
+**Water**: an 8 m square is divided into 1024 × 1024 cells, and the wave equation is solved in steps of 1/240 s. Waves reflect off the wall and the feet, and are absorbed at the other edges.
+
+```hlsl
+// Cells below the average of their neighbors are pulled up, cells above it are pulled down
+water.y += _WaveSpeed * _WaveSpeed * curvature * _StepSeconds;
+```
+
+The caustics come from sending one photon through each water cell and counting where it lands after refraction. Reflections and the submerged feet are drawn with rays from the water surface.
+
+**Rain**: each drop casts a single ray when it starts to fall, which fixes its landing point and time in advance. No work is needed while it falls, and a drop that lands on the water adds a wave. Drops also drip from the hair tips and sleeves.
+
+**Lightning**: the bolt is shaped by repeated midpoint displacement. Its light uses 10 shadow rays per pixel and casts the body's shadow onto the bottom of the water.
+
+| Setting | Value | Description |
+| --- | --- | --- |
+| `Drop Count` | 12,288 | Number of raindrops, 160 of which drip from the body |
+| `Fall Speed` | 8 m/s | Speed of the falling rain |
+| `Wave Speed` | 0.9 m/s | Speed at which waves travel |
+| `Time Scale` | 0.015 | Playback speed while time is stopped |
+| `_Reflectance` | 0.35 | How far reflections are strengthened beyond real water |
+
+- C#: [`StormDirector.cs`](Assets/CharacterStage/Scripts/StormDirector.cs), [`WaterSurface.cs`](Assets/CharacterStage/Scripts/WaterSurface.cs), [`Rainfall.cs`](Assets/CharacterStage/Scripts/Rainfall.cs), [`Lightning.cs`](Assets/CharacterStage/Scripts/Lightning.cs), [`WetCharacter.cs`](Assets/CharacterStage/Scripts/WetCharacter.cs)
+- Shaders: [`WaterSimulation.compute`](Assets/CharacterStage/Shaders/WaterSimulation.compute), [`Rainfall.compute`](Assets/CharacterStage/Shaders/Rainfall.compute), [`WaterSurface.shader`](Assets/CharacterStage/Shaders/WaterSurface.shader), [`WetBody.shader`](Assets/CharacterStage/Shaders/WetBody.shader)
+
+## Sand and Wind
+
+[![The character turns to sand and blows away](Media/sand_wind.webp)](Media/sand_wind.mp4)
+
+`SandWind` adds wind to the `SandCollapse` simulation. The body erodes from the windward side, and gusts lift the settled sand again.
+
+Wind is not applied as a velocity. It is a force proportional to the speed difference between the air and the grain. The coefficient varies per grain, which gives the flow a natural spread.
+
+```hlsl
+// Only the speed difference pushes the grain. Lighter grains follow the wind sooner
+float3 wind = GetWind(grain.position);
+if (any(wind != 0.0))
+    grain.velocity += (wind - grain.velocity) * ((2.0 + 3.0 * random) * _DeltaTime);
+```
+
+For settled grains, the chance of lifting off depends on wind speed, slope direction and pile height. The volume of each lifted grain is subtracted from the pile.
+
+| Setting | Value | Description |
+| --- | --- | --- |
+| `Direction Degrees` | 80 | Wind direction. 90 is screen right |
+| `Speed` | 7 m/s | Maximum wind speed |
+| `Lift` | 0.15 | Share of upward wind |
+| `Gust` | 0.35 | Variation in strength |
+| `Windward Erosion` | 1.5 | How much earlier the windward side erodes |
+
+- C#: [`SandWind.cs`](Assets/SandDissolve/Scripts/SandWind.cs)
+- Shader: [`SandCollapse.compute`](Assets/SandDissolve/Shaders/SandCollapse.compute)
+
+## Sand Collapse and Piling
+
+[![The character collapses into a pile of sand](Media/sand_pile.webp)](Media/sand_pile.mp4)
+
+Grain motion and pile shape are computed separately. Instead of solving collisions between grains, settled grains pass their volume to a height map, which is then processed as avalanches.
+
+1. `MoveGrains`: applies gravity, wind and contact with the body and pile, then deposits grains that have stopped
+2. `ApplyDeposit`: adds the deposited volume to a 256 × 256 height map
+3. `RelaxPile`: compares 16 neighboring directions and moves the excess above the repose angle downhill
+
+A slope starts to slide above 34° and keeps flowing until it drops below 30°. Separate start and stop angles let sand build up and then give way at once.
+
+![Comparison of falling, piling and avalanching](Media/sand_steps.gif)
+
+From left to right: falling only, with piling, and with avalanches. The `Step` setting switches between them.
+
+| Setting | Value | Description |
+| --- | --- | --- |
+| `Grain Count` | 524,288 | Number of grains |
+| `Voxel Resolution` | 128 | How finely the body is divided |
+| `Repose Angle` | 34° | Angle at which sliding starts |
+| `Avalanche Angle` | 4° | How far the slope relaxes before it stops |
+| Time step | 1/120 s | Fixed, with 24 avalanche iterations per step |
+
+![A sand pile that keeps the original colors](Media/sand_colors.png)
+
+Colors are not averaged. Each cell keeps the color of the last grain to settle. Colors are swapped at random in proportion to the incoming sand, so the gold of the hair and the blue of the sleeves remain.
+
+- C#: [`SandCollapse.cs`](Assets/SandDissolve/Scripts/SandCollapse.cs), [`SandBodyVoxels.cs`](Assets/SandDissolve/Scripts/SandBodyVoxels.cs)
+- Shaders: [`SandCollapse.compute`](Assets/SandDissolve/Shaders/SandCollapse.compute), [`SandCollapse.shader`](Assets/SandDissolve/Shaders/SandCollapse.shader)
+
+## Laser Disassembly and Rebuild
+
+[![A laser breaks the character into cubes, which then reassemble](Media/rebuild.webp)](Media/rebuild.mp4)
+
+The body breaks into cubes as the laser passes, then reassembles from the feet up.
+
+The cubes are drawn with `Graphics.RenderPrimitives` and no vertex buffer. The vertex shader derives each position from elapsed time and a random number. Nothing depends on the previous frame, so the same time always gives the same shape.
+
+```hlsl
+// Leaves from the top down, returns from the bottom up
+float leave = _ScanTimes.y * (1.0 - height);
+float back = _ScanTimes.z + _ScanTimes.w * height;
+```
+
+The laser is a line light that illuminates the floor and the body. Each pixel casts shadow rays to 10 points on it, which also gives shadows from the arms and hair. The points are spaced evenly by viewing angle, which keeps noise low with few rays.
+
+| Setting | Value | Description |
+| --- | --- | --- |
+| `Voxel Resolution` | 72 | Divisions along the body height |
+| `Scan Seconds` | 2.2 s | Duration of disassembly |
+| `Rebuild Seconds` | 2.2 s | Duration of the rebuild |
+| `Fly Distance` | 0.45 m | How far the cubes spread |
+| `Scan Color` | HDR (0.05, 1.1, 3.0) | Emission color |
+
+- C#: [`LaserRebuild.cs`](Assets/CharacterStage/Scripts/LaserRebuild.cs)
+- Shaders: [`ScanVoxels.shader`](Assets/CharacterStage/Shaders/ScanVoxels.shader), [`ScanBody.shader`](Assets/CharacterStage/Shaders/ScanBody.shader)
+
+## Freeze and Shatter
+
+[![The character freezes from the feet and shatters](Media/freeze.webp)](Media/freeze.mp4)
+
+Frost spreads from the feet, and the mesh is fractured in the pose it holds when fully frozen.
+
+- Fracture: a Voronoi split that groups surface triangles by their nearest seed point
+- Thickness: inner faces and crack sides are generated to form 14 mm plates
+- Physics: each shard has a convex `MeshCollider` and a `Rigidbody`
+- Reflection: shards are added to the acceleration structure and reflect in the floor as they fall
+
+Frost veins are drawn where two noise values are nearly equal. No textures were added.
+
+| Setting | Value | Description |
+| --- | --- | --- |
+| `Piece Count` | 160 | Number of seeds used for the fracture |
+| `Thickness` | 0.014 m | Ice thickness |
+| `Freeze Seconds` | 2 s | Duration of freezing |
+| `Burst Speed` | 1.1 m/s | Speed of the flying shards |
+| `Seed` | 7 | Number that determines the fracture pattern |
+
+- C#: [`FreezeShatter.cs`](Assets/CharacterStage/Scripts/FreezeShatter.cs), [`PosedBody.cs`](Assets/CharacterStage/Scripts/PosedBody.cs)
+- Shader: [`IceBody.shader`](Assets/CharacterStage/Shaders/IceBody.shader)
+
+## Stage and Ray Tracing
+
+Floor reflections and light shadows are traced inline from the fragment shader. No dedicated ray tracing pass or shader table is used.
+
+The skinned character deforms every frame, so it is registered as `DynamicGeometry` and the acceleration structure is updated in `LateUpdate`.
+
+```csharp
+part.rayTracingMode = part is SkinnedMeshRenderer
+    ? RayTracingMode.DynamicGeometry
+    : RayTracingMode.DynamicTransform;
+
+m_accelStruct.Build();
+Shader.SetGlobalRayTracingAccelerationStructure(s_accelStructId, m_accelStruct);
+```
+
+Parts that have turned to sand are rejected during ray intersection, so the reflection always matches the visible shape.
+
+```hlsl
+if (!isBody || _SandCutEnabled < 0.5 || position.y < GetCutY(position.xz))
+    query.CommitNonOpaqueTriangleHit();
+```
+
+The grid is computed in the shader without textures. Lines thinner than a pixel keep a fixed width and fade instead, which reduces flicker in the distance.
+
+| `TrainingGrid` material | Value | Description |
+| --- | --- | --- |
+| `_CellSize` | 0.5 m | Spacing of the major lines |
+| `_Divisions` | 5 | Divisions between major lines |
+| `_Reflection` | 0.9 | Reflection strength, higher at grazing angles |
+| `_ShadowDarkness` | 0.55 | Shadow darkness |
+
+- C#: [`StageRayTracing.cs`](Assets/CharacterStage/Scripts/StageRayTracing.cs)
+- Shaders: [`StageRayTracing.hlsl`](Assets/CharacterStage/Shaders/StageRayTracing.hlsl), [`TrainingGrid.shader`](Assets/CharacterStage/Shaders/TrainingGrid.shader)
+
+## Character Grounding
+
+- [`FootGroundIk.cs`](Assets/CharacterStage/Scripts/FootGroundIk.cs): reads the height and slope under each foot and places the feet with Humanoid IK.
+- [`SkirtFollow.cs`](Assets/CharacterStage/Scripts/SkirtFollow.cs): for motions without skirt animation, passes the thigh rotation to the skirt to reduce leg clipping.
+
+## Problems Solved
+
+| Symptom | Cause | Solution |
+| --- | --- | --- |
+| Sharp columns remain in the sand pile | Sand could not flow in under the remaining body | Allowed sand higher than the top of the body to flow in |
+| Sand piles look angular | Sand flowed in only 8 directions | Extended to 16 directions |
+| A wall of sand forms downwind | Sand stopped at the edge of the simulation area | Removed sand that reaches the edge |
+| Ice shards disappear in a build | The keyword of a runtime material was stripped as unused | Changed `shader_feature` to `multi_compile` |
+| Some ice shards glow white | Edges under 1 mm produced zero-length normals and invalid values | Normalized the edge lengths before computing the normal |
+| The floor and wall are not drawn | The keyword was declared only for the fragment stage that uses rays | Declared the same keyword for the vertex stage |
+
+## Performance
+
+The following design choices keep processing time low.
+
+- Particles are simulated and drawn entirely on the GPU, with no readback to the CPU
+- Rain rays are cast once when a drop starts to fall, not every frame
+- The number of simulation steps per frame is capped, so a slow frame does not cause further slow frames
+- Avalanches are solved from height differences alone, without collisions between grains
+
+## Reproducing the Footage
+
+The recording and GPU time measurement can be reproduced with the scripts in this repository. Recording uses a fixed frame time, so the result does not depend on the speed of the PC.
+
+```powershell
+./Tools/capture.ps1 -Name storm
+```
+
+Required software, camera settings and measurement steps are described in [`Docs/CAPTURE.md`](Docs/CAPTURE.md) (Japanese).
+
+## Folder Structure
+
+| Path | Content |
+| --- | --- |
+| `Assets/SandDissolve/` | C# and shaders for sand and wind |
+| `Assets/CharacterStage/` | Stage, storm, rebuild, freeze, grounding and scenes |
+| `Assets/Capture/` | C# for recording and measurement |
+| `Assets/UnityChan/` | Unity-chan assets and license documents |
+| `Docs/` | Recording and measurement steps |
+| `Tools/` | Recording and conversion scripts |
+| `Media/` | Images and videos for the README |
+
+## License
+
+### Source code
+
+The source code in this repository is open source under the [MIT License](LICENSE).
+You are free to use, modify and redistribute it, including for commercial purposes.
+The license does not cover the Unity-chan assets in `Assets/UnityChan/`, or images and videos that show the character.
+
+### Unity-chan
+
+© Unity Technologies Japan/UCL
+
+This repository contains 3D models, motions and textures of Unity-chan.
+These assets are provided under the [Unity-chan License](http://unity-chan.com/download/license.html). Please also read the [character use guidelines](http://unity-chan.com/download/guideline.html) before using them.
+
+- Full license text: [`Assets/UnityChan/License/`](Assets/UnityChan/License/)
+- Source: [unity3d-jp/Temprun_with_unitychan](https://github.com/unity3d-jp/Temprun_with_unitychan)
+- This is a personal derivative work, not an official product.
