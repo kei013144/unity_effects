@@ -201,7 +201,7 @@ namespace UnityEffects.CharacterStage
             Vector3 end = new(center.x + 1.1f, y, center.z - 0.25f);
             m_scanLine.SetPosition(0, start);
             m_scanLine.SetPosition(1, end);
-            StageRayTracing.SetLaser(start, end, m_scanColor * 0.35f, 0.008f);
+            StageRayTracing.SetLaser(start, end, m_scanColor * 0.8f, 0.012f);
         }
     }
 }
