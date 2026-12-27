@@ -127,6 +127,8 @@ for (uint level = _Level; level > 0u; level--)
 
 **Wind and light**: Noise that travels downwind acts as gusts, and flattened grass is drawn brighter to show the waves. Against the sun, light passing through the blades is added.
 
+**Hair and clothes**: The bones of the hair, sleeves, skirt and hems swing under spring and wind forces. The wind uses the same formula as the grass, so the hair moves as a wave of grass arrives. The body is treated as a set of capsules, and anything that sinks into it is pushed back out.
+
 | Setting | Value | Details |
 | --- | --- | --- |
 | `Height` | 0.5 m | Typical blade height |
@@ -135,7 +137,7 @@ for (uint level = _Level; level > 0u; level--)
 | `Wind Strength` | 0.85 | How far the grass bends |
 | `Avoid Radius` | 0.5 m | Radius in which grass bends away from the feet |
 
-- C#: [`GrassField.cs`](Assets/Grassland/Scripts/GrassField.cs), [`HillShape.cs`](Assets/Grassland/Scripts/HillShape.cs), [`SunsetSky.cs`](Assets/Grassland/Scripts/SunsetSky.cs), [`GrassCameraPath.cs`](Assets/Grassland/Scripts/GrassCameraPath.cs)
+- C#: [`GrassField.cs`](Assets/Grassland/Scripts/GrassField.cs), [`CharacterWind.cs`](Assets/Grassland/Scripts/CharacterWind.cs), [`HillShape.cs`](Assets/Grassland/Scripts/HillShape.cs), [`SunsetSky.cs`](Assets/Grassland/Scripts/SunsetSky.cs), [`GrassCameraPath.cs`](Assets/Grassland/Scripts/GrassCameraPath.cs)
 - Shaders: [`GrassField.compute`](Assets/Grassland/Shaders/GrassField.compute), [`GrassBlade.hlsl`](Assets/Grassland/Shaders/GrassBlade.hlsl), [`GrassBlade.shader`](Assets/Grassland/Shaders/GrassBlade.shader), [`Grassland.hlsl`](Assets/Grassland/Shaders/Grassland.hlsl)
 
 ## Mirror and Glass Shatter

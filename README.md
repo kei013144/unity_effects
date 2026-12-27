@@ -127,6 +127,8 @@ for (uint level = _Level; level > 0u; level--)
 
 **風と光**：風下へ流れるノイズを突風とし、寝た草ほど明るくして風の波を見せます。逆光では、葉を透けた光を加えます。
 
+**髪と服**：髪、袖、スカート、裾の骨を、ばねと風の力で揺らします。風は草と同じ式で求めるため、草の波が届いた瞬間に髪もなびきます。体をカプセルの集まりとみなし、食い込んだ分を押し戻します。
+
 | 設定 | 値 | 内容 |
 | --- | --- | --- |
 | `Height` | 0.5 m | 草の高さの目安 |
@@ -135,7 +137,7 @@ for (uint level = _Level; level > 0u; level--)
 | `Wind Strength` | 0.85 | 草が倒れる度合い |
 | `Avoid Radius` | 0.5 m | 足元で草が倒れる半径 |
 
-- C#：[`GrassField.cs`](Assets/Grassland/Scripts/GrassField.cs)、[`HillShape.cs`](Assets/Grassland/Scripts/HillShape.cs)、[`SunsetSky.cs`](Assets/Grassland/Scripts/SunsetSky.cs)、[`GrassCameraPath.cs`](Assets/Grassland/Scripts/GrassCameraPath.cs)
+- C#：[`GrassField.cs`](Assets/Grassland/Scripts/GrassField.cs)、[`CharacterWind.cs`](Assets/Grassland/Scripts/CharacterWind.cs)、[`HillShape.cs`](Assets/Grassland/Scripts/HillShape.cs)、[`SunsetSky.cs`](Assets/Grassland/Scripts/SunsetSky.cs)、[`GrassCameraPath.cs`](Assets/Grassland/Scripts/GrassCameraPath.cs)
 - シェーダー：[`GrassField.compute`](Assets/Grassland/Shaders/GrassField.compute)、[`GrassBlade.hlsl`](Assets/Grassland/Shaders/GrassBlade.hlsl)、[`GrassBlade.shader`](Assets/Grassland/Shaders/GrassBlade.shader)、[`Grassland.hlsl`](Assets/Grassland/Shaders/Grassland.hlsl)
 
 ## 鏡とガラスの粉砕
