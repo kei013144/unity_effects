@@ -4,18 +4,26 @@
 ![URP](https://img.shields.io/badge/URP-17.7.0-blue)
 ![Graphics API](https://img.shields.io/badge/API-DirectX%2012-green)
 ![Ray Tracing](https://img.shields.io/badge/Ray%20Tracing-Inline%20(RayQuery)-orange)
+[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
-Unity 6.7 LTS と URP で制作した、キャラクターエフェクトの作品集です。
-コンピュートシェーダーによる粒子計算と、インラインレイトレーシングを中心に扱っています。
+**日本語** | [English](README.en.md)
 
-![風で砂になって吹き飛ぶキャラクター](Media/sand_wind.gif)
+Unity 6.7 LTS と URP で制作した、リアルタイムのキャラクターエフェクト集です。
+コンピュートシェーダーによる物理計算と、インラインレイトレーシングを中心に扱っています。
 
+[![雨と落雷の中で時間が止まり、カメラが回り込む](Media/storm.webp)](Media/storm.mp4)
+
+映像はすべて Unity のレンダリング結果です。画像を選ぶと、横 1920・60 fps の動画ファイルを開きます。
+
+- 波動方程式で動く 1024 × 1024 の水面と、屈折した光が水底に作る網目模様
+- 雨粒ごとに 1 本のレイを飛ばし、体と水面のどちらで跳ねるかを判定
+- 稲妻を線状の光源として扱い、体の影と水面への映り込みをレイトレーシングで計算
 - 524,288 粒の砂を GPU で計算し、CPU への読み戻しを行わずに描画
 - 安息角 34° / 30° の雪崩れモデルにより、砂山が自然な傾きで静止
 - 髪や服の色を 1 粒ごとに引き継ぎ、混色による濁りを回避
 - 表面だけのメッシュをボクセル化し、中身の詰まった体として崩壊
 - 風の抗力と渦、積もった砂の再飛散
-- `RayTracingAccelerationStructure` と `RayQuery` による、床への映り込みとレーザーの影
+- `RayTracingAccelerationStructure` と `RayQuery` による、床への映り込みと、レーザーによる照明と影
 - 経過時間だけで位置が決まる、状態を持たない立方体の分解と再構築
 - メッシュを実行時に分割し、厚みのある破片として剛体シミュレーションへ接続
 - IK による足の接地と、太ももに追従するスカートの補正
@@ -25,6 +33,7 @@ Unity 6.7 LTS と URP で制作した、キャラクターエフェクトの作�
 
 - [動作環境](#動作環境)
 - [はじめかた](#はじめかた)
+- [嵐の表現](#嵐の表現)
 - [砂と風](#砂と風)
 - [砂の崩落と堆積](#砂の崩落と堆積)
 - [レーザーによる分解と再構築](#レーザーによる分解と再構築)
@@ -32,7 +41,8 @@ Unity 6.7 LTS と URP で制作した、キャラクターエフェクトの作�
 - [ステージとレイトレーシング](#ステージとレイトレーシング)
 - [キャラクターの接地](#キャラクターの接地)
 - [制作中に解決した問題](#制作中に解決した問題)
-- [確認状況と今後の課題](#確認状況と今後の課題)
+- [パフォーマンス](#パフォーマンス)
+- [撮影と計測の再現](#撮影と計測の再現)
 - [フォルダ構成](#フォルダ構成)
 - [ライセンス](#ライセンス)
 
@@ -45,7 +55,7 @@ Unity 6.7 LTS と URP で制作した、キャラクターエフェクトの作�
 | グラフィックス API | DirectX 12 |
 | 確認した環境 | Windows 11、GeForce RTX 4070 |
 
-レイトレーシングに対応していない GPU では、床への体の映り込みとレーザーの影を省いて描画する設計です。ただし、非対応の実機では未確認です。
+レイトレーシングに対応していない GPU では、映り込みと、光をさえぎる影を省いて描画する設計です。動作を確認した環境は、上の表のとおりです。
 
 ## はじめかた
 
@@ -54,6 +64,7 @@ Unity 6.7 LTS と URP で制作した、キャラクターエフェクトの作�
 
 | シーン | 内容 |
 | --- | --- |
+| `UnityChanStorm` | 雨、落雷、水面 |
 | `UnityChanSandWind` | 風で吹き飛ぶ砂 |
 | `UnityChanSand` | 崩れて積もる砂 |
 | `UnityChanRebuild` | レーザーによる分解と再構築 |
@@ -61,9 +72,39 @@ Unity 6.7 LTS と URP で制作した、キャラクターエフェクトの作�
 
 エフェクトは、キャラクターに付けたコンポーネントとして独立しています。設定項目には、値を変えたときの変化を日本語のツールチップで記載しています。
 
+## 嵐の表現
+
+雨、落雷、水面、濡れた体を組み合わせた 14 秒の映像です。4 つのカットで構成し、2 回目の落雷で時間をほぼ止めて、カメラだけが回り込みます。
+
+**水面**：8 m 四方を 1024 × 1024 に分け、波動方程式を 1/240 秒刻みで解いています。波は壁と足で跳ね返り、残りの端では吸収されます。
+
+```hlsl
+// 周りの平均より低い所は上へ、高い所は下へ引っ張られる
+water.y += _WaveSpeed * _WaveSpeed * curvature * _StepSeconds;
+```
+
+水底の模様は、水面の 1 マスごとに光を 1 粒通し、屈折して届いた先を数えて求めます。映り込みと水中の足は、水面からレイを飛ばして描いています。
+
+**雨**：粒は落ち始めるときにレイを 1 本だけ飛ばし、着地する場所と時刻を先に決めます。落下中の計算が不要になり、着地した粒は水面に波を加えます。髪の先や袖からは、しずくが滴ります。
+
+**落雷**：2 点の中点をずらす処理を繰り返して、稲妻の形を作ります。光は 1 ピクセルあたり 10 本のシャドウレイで計算し、体の影を水底へ落とします。
+
+| 設定 | 値 | 内容 |
+| --- | --- | --- |
+| `Drop Count` | 12,288 | 雨粒の数。うち 160 粒は体から滴るしずく |
+| `Fall Speed` | 8 m/s | 雨の落ちる速さ |
+| `Wave Speed` | 0.9 m/s | 波の伝わる速さ |
+| `Time Scale` | 0.015 | 時間を止める場面での再生速度 |
+| `_Reflectance` | 0.35 | 水面の映り込みを、実際の水より強める度合い |
+
+- C#：[`StormDirector.cs`](Assets/CharacterStage/Scripts/StormDirector.cs)、[`WaterSurface.cs`](Assets/CharacterStage/Scripts/WaterSurface.cs)、[`Rainfall.cs`](Assets/CharacterStage/Scripts/Rainfall.cs)、[`Lightning.cs`](Assets/CharacterStage/Scripts/Lightning.cs)、[`WetCharacter.cs`](Assets/CharacterStage/Scripts/WetCharacter.cs)
+- シェーダー：[`WaterSimulation.compute`](Assets/CharacterStage/Shaders/WaterSimulation.compute)、[`Rainfall.compute`](Assets/CharacterStage/Shaders/Rainfall.compute)、[`WaterSurface.shader`](Assets/CharacterStage/Shaders/WaterSurface.shader)、[`WetBody.shader`](Assets/CharacterStage/Shaders/WetBody.shader)
+
 ## 砂と風
 
-冒頭の映像の作品です。砂の計算 `SandCollapse` に、風の `SandWind` を追加しています。
+[![風で砂になって吹き飛ぶキャラクター](Media/sand_wind.webp)](Media/sand_wind.mp4)
+
+砂の計算 `SandCollapse` に、風の `SandWind` を追加しています。
 風上から体が削れ、積もった砂も突風で再び舞い上がります。
 
 風は速度として直接与えず、砂との速度差に比例する力として加えています。粒ごとに係数を変えているため、流れに自然なばらつきが出ます。
@@ -90,7 +131,7 @@ if (any(wind != 0.0))
 
 ## 砂の崩落と堆積
 
-![砂になって崩れ、山として残る様子](Media/sand_pile.gif)
+[![砂になって崩れ、山として残る様子](Media/sand_pile.webp)](Media/sand_pile.mp4)
 
 粒の運動と、砂山の形を分けて計算しています。粒どうしの衝突を解く代わりに、静止した粒の体積を高さマップへ渡し、斜面の雪崩れとして処理します。
 
@@ -121,7 +162,7 @@ if (any(wind != 0.0))
 
 ## レーザーによる分解と再構築
 
-![レーザーで立方体に分かれ、元に戻る様子](Media/rebuild.gif)
+[![レーザーで立方体に分かれ、元に戻る様子](Media/rebuild.webp)](Media/rebuild.mp4)
 
 レーザーが通過した高さから体を立方体に分け、足元から組み立て直します。
 
@@ -133,7 +174,7 @@ float leave = _ScanTimes.y * (1.0 - height);
 float back = _ScanTimes.z + _ScanTimes.w * height;
 ```
 
-レーザーは線状の光源として扱い、1 ピクセルあたり 10 点へシャドウレイを飛ばします。サンプル点は見込み角が等間隔になるように選び、少ない本数でもノイズを抑えています。
+レーザーは線状の光源として扱い、床と体を照らします。1 ピクセルあたり 10 点へシャドウレイを飛ばし、腕や髪の影も求めます。サンプル点は見込み角が等間隔になるように選び、少ない本数でもノイズを抑えています。
 
 | 設定 | 値 | 内容 |
 | --- | --- | --- |
@@ -148,7 +189,7 @@ float back = _ScanTimes.z + _ScanTimes.w * height;
 
 ## 凍結と粉砕
 
-![足元から凍り、砕ける様子](Media/freeze.gif)
+[![足元から凍り、砕ける様子](Media/freeze.webp)](Media/freeze.mp4)
 
 足元から霜を広げ、凍りきった時点のポーズでメッシュを分割します。
 
@@ -172,7 +213,7 @@ float back = _ScanTimes.z + _ScanTimes.w * height;
 
 ## ステージとレイトレーシング
 
-床の映り込みとレーザーの影は、フラグメントシェーダーからインラインでレイを飛ばして求めます。レイトレーシング専用のパスやシェーダーテーブルは使っていません。
+床の映り込みと光の影は、フラグメントシェーダーからインラインでレイを飛ばして求めます。レイトレーシング専用のパスやシェーダーテーブルは使っていません。
 
 キャラクターはスキニングで毎フレーム変形するため、`DynamicGeometry` として登録し、`LateUpdate` で加速構造を更新します。
 
@@ -216,27 +257,50 @@ if (!isBody || _SandCutEnabled < 0.5 || position.y < GetCutY(position.xz))
 | 砂山に尖った柱が残る | 残っている体の真下へ砂が流れ込めない | 体の上面より高い砂は流れ込めるように変更 |
 | 砂山が角ばる | 砂の流れる方向が 8 方向のみ | 16 方向に拡張 |
 | 風下に砂の壁ができる | 計算範囲の端で砂が止まる | 端に届いた砂を範囲外へ出たものとして除去 |
+| ビルドすると氷の破片が消える | 実行中に作るマテリアルのキーワードが、未使用とみなされて除去された | `shader_feature` を `multi_compile` に変更 |
+| 氷の破片の一部が白く光る | 1 mm 未満の辺で法線の長さが 0 になり、計算結果が不正な値になった | 辺の長さをそろえてから法線を計算 |
 | 床と壁が描画されない | レイを使うフラグメント側だけにキーワードを付けた | 頂点側にも同じキーワードを付けて解決 |
 
-## 確認状況と今後の課題
+## パフォーマンス
 
-エディターの Play Mode で、上記 4 シーンがエラーなく動作することを確認しています。
+処理時間を抑えるため、次の設計にしています。
 
-- [ ] GPU 処理時間の計測と最適化
-- [ ] ビルドした実行ファイルでの確認
-- [ ] ほかのキャラクターでの確認
-- [ ] 水面の表現
+- 粒子の計算から描画までを GPU 上で完結させ、CPU への読み戻しを行わない
+- 雨のレイは毎フレームではなく、粒が落ち始めるときに 1 本だけ飛ばす
+- 1 フレームあたりの計算の刻み数に上限を設け、処理落ちが連鎖しないようにする
+- 砂山の雪崩れは、隣との高さの差だけで解き、粒どうしの衝突判定を行わない
+
+## 撮影と計測の再現
+
+映像の撮影と GPU 時間の計測は、リポジトリに含まれるスクリプトで再現できます。撮影では 1 フレームの長さを固定するため、PC の速度に左右されません。
+
+```powershell
+./Tools/capture.ps1 -Name storm
+```
+
+必要なソフトウェア、カメラの設定値、計測の手順は [`Docs/CAPTURE.md`](Docs/CAPTURE.md) に記載しています。
 
 ## フォルダ構成
 
 | パス | 内容 |
 | --- | --- |
 | `Assets/SandDissolve/` | 砂と風の C#、シェーダー |
-| `Assets/CharacterStage/` | ステージ、分解、凍結、接地、各シーン |
+| `Assets/CharacterStage/` | ステージ、嵐、分解、凍結、接地、各シーン |
+| `Assets/Capture/` | 撮影と計測の C# |
 | `Assets/UnityChan/` | ユニティちゃんの素材とライセンス文書 |
+| `Docs/` | 撮影と計測の手順 |
+| `Tools/` | 撮影と変換のスクリプト |
 | `Media/` | README の画像と映像 |
 
 ## ライセンス
+
+### ソースコード
+
+The source code in this repository is open source under the [MIT License](LICENSE).
+You are free to use, modify and redistribute it, including for commercial purposes.
+The license does not cover the Unity-chan assets in `Assets/UnityChan/`, or images and videos that show the character.
+
+C# とシェーダーは MIT ライセンスで公開しています。`Assets/UnityChan/` の素材と、キャラクターが映る画像・映像は対象外です。
 
 ### ユニティちゃん
 
@@ -248,7 +312,3 @@ if (!isBody || _SandCutEnabled < 0.5 || position.y < GetCutY(position.xz))
 - ライセンス全文：[`Assets/UnityChan/License/`](Assets/UnityChan/License/)
 - 入手元：[unity3d-jp/Temprun_with_unitychan](https://github.com/unity3d-jp/Temprun_with_unitychan)
 - 本作品は個人による二次創作であり、公式の製品ではありません。
-
-### ソースコード
-
-C# とシェーダーの利用条件は、現時点では定めていません。利用を希望される場合は、事前にご連絡ください。
