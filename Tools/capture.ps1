@@ -5,7 +5,7 @@
 #   ./Tools/capture.ps1 -Name storm     1つだけ撮り直す
 #   ./Tools/capture.ps1 -Name storm -SkipRecording     撮影済みの絵から変換だけをやり直す
 param(
-    [string[]]$Name = @("glass", "storm", "sand_wind", "sand_pile", "sand_steps", "sand_colors", "rebuild", "freeze"),
+    [string[]]$Name = @("glass_kick", "glass", "storm", "sand_wind", "sand_pile", "sand_steps", "sand_colors", "rebuild", "freeze"),
     [string]$Unity = "C:/Program Files/Unity/Hub/Editor/6000.7.1f1/Editor/Unity.exe",
     [string]$Output = "Media",
     [switch]$SkipRecording
@@ -50,6 +50,13 @@ foreach ($item in $Name) {
         "glass" {
             Save-Frames glass UnityChanGlass 30 "-captureQuality", "video", "-captureSize", "1920,816"
             Save-Video glass 24 1776 55 1000 "10M"
+        }
+        "glass_kick" {
+            Save-Frames glass_kick UnityChanGlassKick 10.9 "-captureQuality", "video", "-captureSize", "1920,816"
+            Save-Video glass_kick 8 640 50 340 "12M"
+            # README の先頭に置くループ。WebP は見せ場だけの切り抜きに差し替える
+            python "$root/Tools/make_kick_loop.py" "$frames/glass_kick" "$Output/glass_kick"
+            if ($LASTEXITCODE -ne 0) { throw "ループの作成に失敗: glass_kick" }
         }
         "storm" {
             Save-Frames storm UnityChanStorm 14 "-captureQuality", "video", "-captureSize", "1920,816"
