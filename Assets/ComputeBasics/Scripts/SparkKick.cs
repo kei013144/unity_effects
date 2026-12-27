@@ -1,0 +1,70 @@
+﻿using System.Collections;
+using UnityEngine;
+
+namespace UnityEffects.ComputeBasics
+{
+    /// <summary>
+    /// 蹴りをくり返し、当たった瞬間に火花を出す
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class SparkKick : MonoBehaviour
+    {
+        #region Inspector設定
+
+        [Tooltip("蹴るキャラクター")]
+        [SerializeField] private Animator m_animator;
+
+        [Tooltip("蹴りのステート名")]
+        [SerializeField] private string m_kickState = "WAIT04";
+
+        [Tooltip("蹴りを始めてから当たるまでの秒数。モーションに合わせる")]
+        [SerializeField] private float m_hitSeconds = 1.2f;
+
+        [Tooltip("当たってから待機に戻るまでの秒数")]
+        [SerializeField] private float m_afterSeconds = 1.2f;
+
+        [Tooltip("待機に戻ってから次に蹴るまでの秒数")]
+        [SerializeField] private float m_restSeconds = 0.8f;
+
+        [Tooltip("火花を出す部品")]
+        [SerializeField] private SparkEmitter m_sparks;
+
+        [Tooltip("当たる場所。青い矢印（Z）の向きに火花が飛びやすい")]
+        [SerializeField] private Transform m_hitPoint;
+
+        [Tooltip("火花の色。1 より大きくすると、Bloom で光って見える")]
+        [SerializeField, ColorUsage(false, true)] private Color m_color = new(9f, 4.2f, 1.2f);
+
+        [Tooltip("1回に出す火花の数")]
+        [SerializeField] private int m_count = 2000;
+
+        [Tooltip("当たった瞬間だけ周りを照らすライト")]
+        [SerializeField] private Light m_flash;
+
+        [Tooltip("光った瞬間の明るさ")]
+        [SerializeField] private float m_flashIntensity = 12f;
+
+        #endregion
+
+        private IEnumerator Start()
+        {
+            m_flash.intensity = 0f;
+            while (true)
+            {
+                yield return new WaitForSeconds(m_restSeconds);
+                m_animator.CrossFadeInFixedTime(m_kickState, 0.2f, 0, 0f);
+                yield return new WaitForSeconds(m_hitSeconds);
+                m_sparks.Burst(m_hitPoint.position, m_hitPoint.forward, m_color, m_count);
+                m_flash.intensity = m_flashIntensity;
+                yield return new WaitForSeconds(m_afterSeconds);
+                m_animator.CrossFadeInFixedTime("Idle", 0.5f);
+            }
+        }
+
+        private void Update()
+        {
+            // 0.1 秒ごとに約3分の1まで暗くなる
+            m_flash.intensity *= Mathf.Exp(-10f * Time.deltaTime);
+        }
+    }
+}
