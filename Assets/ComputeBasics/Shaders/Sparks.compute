@@ -1,0 +1,157 @@
+#pragma kernel Emit
+#pragma kernel Move
+#pragma kernel EmitFirework
+#pragma kernel MoveCharge
+#pragma kernel MoveInk
+
+#include "Spark.hlsl"
+
+RWStructuredBuffer<Spark> _Sparks;
+uint _Capacity;
+
+// 放つときに使う値
+uint _First;
+uint _Count;
+float3 _Origin;
+float3 _Direction;
+float3 _Color;
+float _Seed;
+
+// 動かすときに使う値
+float _DeltaTime;
+float _FloorY;
+
+// 番号ごとに決まった、0 〜 1 のばらばらな値を返す
+float Random(float index)
+{
+    return frac(sin(index * 12.9898 + _Seed * 78.233) * 43758.5453);
+}
+
+// 四方八方のどれか1つの向きを返す
+float3 RandomDirection(uint index)
+{
+    float angle = Random(index) * 6.2832;
+    float height = Random(index + 1) * 2.0 - 1.0;
+    float width = sqrt(1.0 - height * height);
+    return float3(cos(angle) * width, height, sin(angle) * width);
+}
+
+// 1粒分の仕事。当たった場所に置き、飛ぶ向きと速さを決める
+[numthreads(64, 1, 1)]
+void Emit(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Count)
+        return;
+
+    // 1粒につき、くじを4回引く
+    uint index = id.x * 4;
+    float speed = Random(index + 2);
+
+    Spark spark;
+    spark.position = _Origin;
+    spark.velocity = normalize(_Direction * 1.2 + RandomDirection(index)) * lerp(0.5, 7.0, speed * speed);
+    spark.color = _Color;
+    spark.age = 0.0;
+    spark.life = lerp(0.3, 1.2, Random(index + 3));
+    _Sparks[(_First + id.x) % _Capacity] = spark;
+}
+
+// 1粒分の仕事。重力で落とし、床で跳ねさせる
+[numthreads(64, 1, 1)]
+void Move(uint3 id : SV_DispatchThreadID)
+{
+    Spark spark = _Sparks[id.x];
+    if (spark.age >= spark.life)
+        return;
+
+    spark.age += _DeltaTime;
+    spark.velocity.y -= 9.8 * _DeltaTime;
+    spark.position += spark.velocity * _DeltaTime;
+
+    // 床で跳ねる。跳ねるたびに勢いを失う
+    if (spark.position.y < _FloorY && spark.velocity.y < 0.0)
+    {
+        spark.position.y = _FloorY;
+        spark.velocity *= float3(0.6, -0.4, 0.6);
+    }
+
+    _Sparks[id.x] = spark;
+}
+
+// ---- 応用A：花火。生まれ方だけを変える ----
+
+[numthreads(64, 1, 1)]
+void EmitFirework(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _Count)
+        return;
+
+    uint index = id.x * 4;
+
+    // 速さをほぼそろえると、どの向きにも同じだけ進むので、丸く開く
+    Spark spark;
+    spark.position = _Origin;
+    spark.velocity = RandomDirection(index) * lerp(5.5, 6.0, Random(index + 2));
+    spark.color = _Color;
+    spark.age = 0.0;
+    spark.life = lerp(1.0, 1.6, Random(index + 3));
+    _Sparks[(_First + id.x) % _Capacity] = spark;
+}
+
+// ---- 応用B：力をためる光。動き方だけを変える ----
+
+// 引き寄せる場所
+float3 _Target;
+
+[numthreads(64, 1, 1)]
+void MoveCharge(uint3 id : SV_DispatchThreadID)
+{
+    Spark spark = _Sparks[id.x];
+    if (spark.age >= spark.life)
+        return;
+
+    // 重力の代わりに、_Target へ向かう速さに少しずつ近づける。横向きの速さも足すと、渦を巻く
+    float3 toTarget = _Target - spark.position;
+    float3 swirl = cross(float3(0.0, 1.0, 0.0), toTarget);
+    spark.age += _DeltaTime;
+    spark.velocity += (toTarget * 6.0 + swirl * 5.0 - spark.velocity) * 8.0 * _DeltaTime;
+    spark.position += spark.velocity * _DeltaTime;
+    _Sparks[id.x] = spark;
+}
+
+// ---- 応用C：インクのしぶき。消え方だけを変える ----
+
+// InkFloor の床に貼った画像と、ワールドの位置を床の中の位置に直す行列
+RWTexture2D<float4> _Floor;
+int _FloorSize;
+float4x4 _WorldToFloor;
+
+[numthreads(64, 1, 1)]
+void MoveInk(uint3 id : SV_DispatchThreadID)
+{
+    Spark spark = _Sparks[id.x];
+    if (spark.age >= spark.life)
+        return;
+
+    spark.velocity.y -= 9.8 * _DeltaTime;
+    spark.position += spark.velocity * _DeltaTime;
+
+    // 床に着いたら、その場所に丸く色を塗って消える
+    if (spark.position.y < _FloorY)
+    {
+        float2 center = (mul(_WorldToFloor, float4(spark.position, 1.0)).xy + 0.5) * _FloorSize;
+        int radius = (int)lerp(4.0, 44.0, Random(id.x) * Random(id.x + 1) * Random(id.x + 2));
+        for (int y = -radius; y <= radius; y++)
+        {
+            for (int x = -radius; x <= radius; x++)
+            {
+                if (x * x + y * y <= radius * radius)
+                    _Floor[(int2)center + int2(x, y)] = float4(spark.color, 1.0);
+            }
+        }
+
+        spark.age = spark.life;
+    }
+
+    _Sparks[id.x] = spark;
+}
