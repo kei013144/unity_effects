@@ -89,6 +89,23 @@ namespace UnityEffects.CharacterStage
         }
 
         /// <summary>
+        /// 動きは止めずに、全部のマテリアルを shader のものに替える
+        /// </summary>
+        public void SwapMaterials(Shader shader)
+        {
+            foreach (Renderer source in m_renderers)
+            {
+                Material[] originals = source.sharedMaterials;
+                Material[] swapped = new Material[originals.Length];
+                for (int i = 0; i < originals.Length; i++)
+                    swapped[i] = originals[i] != null ? GetReplacement(originals[i], shader) : null;
+
+                m_originalMaterials.Add(originals);
+                source.sharedMaterials = swapped;
+            }
+        }
+
+        /// <summary>
         /// 元のマテリアルに戻し、アニメーションを再開する
         /// </summary>
         public void Restore()
