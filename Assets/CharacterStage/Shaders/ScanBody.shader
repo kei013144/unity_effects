@@ -29,8 +29,11 @@ Shader "UnityEffects/ScanBody"
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile _ _LIGHT_FALLOFF_QUADRATIC
             #pragma multi_compile _ _EXPOSURE
+            #pragma multi_compile _ _STAGE_RAY_TRACED
+            #pragma require inlineraytracing : _STAGE_RAY_TRACED
             #include "Assets/CharacterStage/Shaders/BodyEffect.hlsl"
             #include "Assets/SandDissolve/Shaders/SandLighting.hlsl"
+            #include "Assets/CharacterStage/Shaders/StageRayTracing.hlsl"
 
             float4 _ScanColor;
             float _ScanWidth;
@@ -38,13 +41,16 @@ Shader "UnityEffects/ScanBody"
             half4 Frag(Varyings input, bool isFrontFace : SV_IsFrontFace) : SV_Target
             {
                 half4 baseColor = SampleBaseAndClip(input);
-                float3 normalWS = normalize(input.normalWS) * (isFrontFace ? 1.0 : -1.0);
+                float3 normalWS = GetFacingNormal(input, isFrontFace);
                 half4 color = ShadeSand(input.positionCS, input.positionWS, normalWS, baseColor.rgb, 0.3);
 
                 // 走査面に近いほど強く光る
                 if (_SandCutEnabled > 0.5)
                     color.rgb += _ScanColor.rgb * exp(-(_CutApexY - input.positionWS.y) / _ScanWidth) * GetPreExposureMultiplier();
 
+                // 体を照らすレーザーの光。髪や腕の影も、レイを飛ばして求める
+                float noise = InterleavedGradientNoise(input.positionCS.xy, 0);
+                color.rgb += (baseColor.rgb + 0.04) * GetLaserLight(input.positionWS + normalWS * 0.01, normalWS, noise) * 0.45 * GetPreExposureMultiplier();
                 return color;
             }
             ENDHLSL
