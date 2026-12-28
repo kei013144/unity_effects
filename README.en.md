@@ -87,7 +87,7 @@ Each effect is a self-contained component on the character. Code comments and In
 
 A 10-second sequence. The mirrors behind the character collapse one after another while she stands idle, then a roundhouse kick breaks the glass in front and all remaining mirrors at once.
 
-**Playback speed**: playback drops to 0.15× for about 0.6 seconds around the impact, then snaps back to normal speed once the glass has cracked. The remaining mirrors break at that moment, so the tension is released all at once.
+**Playback speed**: playback drops to 0.15× for about 0.8 seconds around the impact, then snaps back to normal speed once the glass has cracked. The remaining mirrors break at that moment, so the tension is released all at once.
 
 **Sparks and glass dust**: the crack lines of each pane are sent to the GPU, and particles are emitted along them. They fly faster near the point of impact and bounce off the floor. Dust flakes spin and flash only when they face the light.
 
@@ -100,7 +100,7 @@ power = 0.25 + exp(-distance(particle.position, _Origin) * 1.6);
 | Setting | Value | Description |
 | --- | --- | --- |
 | `Sparks Per Pane` | 900 | Sparks from the cracks of one pane. The same number of dust flakes is added |
-| `Kick Seconds` | 5.32 s | Time of the impact |
+| `Kick Seconds` | 5.49 s | Time of the impact |
 | `Piece Count` | 150 | Shards of the front pane. The other eight use 110 |
 
 - C#: [`ImpactParticles.cs`](Assets/CharacterStage/Scripts/ImpactParticles.cs), [`GlassDirector.cs`](Assets/CharacterStage/Scripts/GlassDirector.cs)

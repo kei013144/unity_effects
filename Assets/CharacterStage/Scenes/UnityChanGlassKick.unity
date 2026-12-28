@@ -985,7 +985,7 @@ MonoBehaviour:
   - Seconds: 3.75
     State: WAIT04
     FadeSeconds: 0.3
-  - Seconds: 8.85
+  - Seconds: 9
     State: Idle
     FadeSeconds: 0.6
 --- !u!4 &1799449792
@@ -1197,15 +1197,15 @@ MonoBehaviour:
   m_particles: {fileID: 1739655437}
   m_kickFoot: {fileID: 7369905641186130657}
   m_breakSeconds:
-  - 5.49
-  - 5.46
-  - 5.5
+  - 5.66
+  - 5.63
+  - 5.67
   - 1.5
   - 2
   - 2.5
-  - 5.5
-  - 5.46
-  - 5.32
+  - 5.67
+  - 5.63
+  - 5.49
   m_timeScale:
     serializedVersion: 2
     m_Curve:
@@ -1237,7 +1237,7 @@ MonoBehaviour:
       inWeight: 0
       outWeight: 0
     - serializedVersion: 3
-      time: 5.46
+      time: 5.63
       value: 0.15
       inSlope: 0
       outSlope: 0
@@ -1246,7 +1246,7 @@ MonoBehaviour:
       inWeight: 0
       outWeight: 0
     - serializedVersion: 3
-      time: 5.6
+      time: 5.77
       value: 1
       inSlope: 0
       outSlope: 0
@@ -1257,9 +1257,9 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
-  m_kickSeconds: 5.32
+  m_kickSeconds: 5.49
   m_sparksPerPane: 900
-  m_loopSeconds: 10.9
+  m_loopSeconds: 11.07
   m_postProcess: {fileID: 2085935035}
   m_focusTarget: {fileID: 7369905641186130658}
   m_path:
@@ -1277,35 +1277,35 @@ MonoBehaviour:
     LookHeight: 1.2
     Roll: -8
     FieldOfView: 42
-  - Seconds: 4.8
+  - Seconds: 4.97
     Angle: 368
     Distance: 1.5
     Height: 1.2
     LookHeight: 1.15
     Roll: 0
     FieldOfView: 44
-  - Seconds: 5.9
+  - Seconds: 6.07
     Angle: 420
     Distance: 2.6
     Height: 0.45
     LookHeight: 1
     Roll: -20
     FieldOfView: 54
-  - Seconds: 7.2
+  - Seconds: 7.37
     Angle: 560
     Distance: 2.4
     Height: 1.5
     LookHeight: 1
     Roll: 14
     FieldOfView: 50
-  - Seconds: 8.6
+  - Seconds: 8.77
     Angle: 705
     Distance: 2.4
     Height: 1.1
     LookHeight: 1
     Roll: -8
     FieldOfView: 46
-  - Seconds: 10.9
+  - Seconds: 11.07
     Angle: 722
     Distance: 2.1
     Height: 1.2
