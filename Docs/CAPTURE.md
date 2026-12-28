@@ -25,7 +25,7 @@ README の映像と GPU 時間を、同じ条件で作り直すための手順�
 | --- | --- | --- | --- |
 | `grass` | `Grassland` | 22 | シーンの設定どおり |
 | `snow` | `SnowFloor` | 14 | シーンの設定どおり |
-| `glass_kick` | `UnityChanGlassKick` | 10.9 | シーンの設定どおり |
+| `glass_kick` | `UnityChanGlassKick` | 11.07 | シーンの設定どおり |
 | `glass` | `UnityChanGlass` | 30 | シーンの設定どおり |
 | `storm` | `UnityChanStorm` | 14 | シーンの設定どおり |
 | `sand_wind` | `UnityChanSandWind` | 11.5 | 位置 (0.65, 1.05, -3.7)、角度 (5, 0)、画角 30 |
@@ -87,16 +87,16 @@ python Tools/make_gif.py Recordings/storm storm_check.gif --every 4 --size 640x2
 
 ## 蹴りの進行
 
-再生速度は、4.8 秒から 5.6 秒の間だけ落とします。カメラの点は `UnityChanGlassKick` の `GlassDirector` にあります。
+再生速度は、4.8 秒から 5.77 秒の間だけ落とします。カメラの点は `UnityChanGlassKick` の `GlassDirector` にあります。
 
 | 秒 | 出来事 |
 | --- | --- |
 | 1.5、2.0、2.5 | 背後の鏡が 1 枚ずつ割れる |
 | 3.75 | 回し蹴りを始める |
 | 4.87 | 再生速度が 0.15 になる |
-| 5.32 | 蹴りが当たり、正面のガラスが割れる |
-| 5.46 〜 5.6 | 残りの 5 枚が割れ、再生速度が 1 に戻る |
-| 8.85 | モーションが終わり、同じ姿勢から待機に戻る |
+| 5.49 | つま先がガラスに届き、正面のガラスが割れる |
+| 5.63 〜 5.77 | 残りの 5 枚が割れ、再生速度が 1 に戻る |
+| 9.0 | モーションが終わり、同じ姿勢から待機に戻る |
 
 ## 嵐のカメラ
 

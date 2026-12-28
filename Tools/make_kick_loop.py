@@ -11,7 +11,7 @@ from pathlib import Path
 from PIL import Image
 
 # (開始, 終了, 間隔)。元は毎秒 60 枚で、30 枚で再生するため、間隔 2 が等速になる
-SECTIONS = [(232, 420, 2)]
+SECTIONS = [(232, 430, 2)]
 FADE_FRAMES = 8  # 終わりを始まりに重ねて、つなぎ目を隠す枚数
 CROP = (330, 0, 1782, 816)  # 蹴りと火花が画面いっぱいになる範囲
 WEBP_SIZE = (960, 540)
