@@ -63,10 +63,11 @@ foreach ($item in $Name) {
             Save-Video snow 4 836 65 560
         }
         "glass_kick" {
-            Save-Frames glass_kick UnityChanGlassKick 11.07 "-captureQuality", "video", "-captureSize", "1920,816"
-            Save-Video glass_kick 8 650 50 350 "12M"
-            # README の先頭に置くループ。WebP は見せ場だけの切り抜きに差し替える
-            python "$root/Tools/make_kick_loop.py" "$frames/glass_kick" "$Output/glass_kick"
+            Save-Frames glass_kick UnityChanGlassKick 10.5 "-captureQuality", "video", "-captureSize", "1920,816"
+            Save-Video glass_kick 8 616 50 310 "12M"
+            # README の先頭に置くループ。WebP は、エディターで再生している画面の録画に差し替える
+            if (-not $SkipRecording) { & "$PSScriptRoot/capture_editor.ps1" -Unity $Unity }
+            python "$root/Tools/make_kick_loop.py" "$frames/editor.mkv" "$Output/glass_kick"
             if ($LASTEXITCODE -ne 0) { throw "ループの作成に失敗: glass_kick" }
         }
         "storm" {

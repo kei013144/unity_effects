@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
@@ -57,6 +58,57 @@ namespace UnityEffects.Capture.Editor
             }
 
             EditorApplication.EnterPlaymode();
+        }
+
+        /// <summary>
+        /// -captureScene のシーンを、画面に出したエディターで再生する。録画は Tools/capture_editor.ps1 が行う
+        /// </summary>
+        public static void PlayInEditor()
+        {
+            ShaderUtil.allowAsyncCompilation = false;
+            EditorUtility.LoadWindowLayout($"{EditorApplication.applicationContentsPath}/Resources/Layouts/Default.wlt");
+            EditorSceneManager.OpenScene(GetArgument("-captureScene"));
+
+            // 動画と同じ細かさで描き、縮めて表示する。細い線のぎざぎざが消える
+            float[] size = ParseNumbers(GetArgument("-captureSize"));
+            PlayModeWindow.SetCustomRenderingResolution((uint)size[0], (uint)size[1], "Capture");
+            double start = EditorApplication.timeSinceStartup;
+            EditorApplication.update += Wait;
+
+            // 窓の並べ替えが終わってから Game ビューをそろえ、再生する
+            void Wait()
+            {
+                if (EditorApplication.timeSinceStartup - start < 8.0)
+                    return;
+
+                EditorApplication.update -= Wait;
+                FitGameView();
+                EditorApplication.EnterPlaymode();
+            }
+        }
+
+        // Game ビューの表示は、前に使ったときの設定や画面の拡大率で変わる。毎回、全体がくっきり収まる状態に戻す
+        // 公開された API が無いので名前で探す。Unity の版が変わって見つからないときは、崩れた映像を撮らずに止める
+        private static void FitGameView()
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            Type type = typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView", true);
+            EditorWindow view = EditorWindow.GetWindow(type);
+            PropertyInfo lowResolution = type.GetProperty("lowResolutionForAspectRatios", flags) ?? throw new MissingMemberException("lowResolutionForAspectRatios");
+            PropertyInfo minScale = type.GetProperty("minScale", flags) ?? throw new MissingMemberException("minScale");
+            MethodInfo snapZoom = type.GetMethod("SnapZoom", flags) ?? throw new MissingMethodException("SnapZoom");
+            FieldInfo zoomArea = type.GetField("m_ZoomArea", flags) ?? throw new MissingFieldException("m_ZoomArea");
+            float before = GetScale();
+            lowResolution.SetValue(view, false);
+            snapZoom.Invoke(view, new[] { minScale.GetValue(view) });
+            view.Repaint();
+            Debug.Log($"[Capture] game view low {lowResolution.GetValue(view)}, scale {before:F2} -> {GetScale():F2}");
+
+            float GetScale()
+            {
+                object area = zoomArea.GetValue(view);
+                return ((Vector2)area.GetType().GetProperty("scale", flags).GetValue(area)).y;
+            }
         }
 
         /// <summary>
