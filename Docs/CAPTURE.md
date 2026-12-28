@@ -25,7 +25,7 @@ README の映像と GPU 時間を、同じ条件で作り直すための手順�
 | --- | --- | --- | --- |
 | `grass` | `Grassland` | 22 | シーンの設定どおり |
 | `snow` | `SnowFloor` | 14 | シーンの設定どおり |
-| `glass_kick` | `UnityChanGlassKick` | 11.07 | シーンの設定どおり |
+| `glass_kick` | `UnityChanGlassKick` | 10.5 | シーンの設定どおり |
 | `glass` | `UnityChanGlass` | 30 | シーンの設定どおり |
 | `storm` | `UnityChanStorm` | 14 | シーンの設定どおり |
 | `sand_wind` | `UnityChanSandWind` | 11.5 | 位置 (0.65, 1.05, -3.7)、角度 (5, 0)、画角 30 |
@@ -47,6 +47,23 @@ README の映像と GPU 時間を、同じ条件で作り直すための手順�
 | GIF | 比較、動きの確認 | 15 fps、最大 256 色 |
 
 動画用の絵は、縦横 2 倍の大きさで描画してから縮小します。細い線や雨粒のぎざぎざを抑えるためです。
+
+### エディター画面の録画
+
+README の先頭に置く `glass_kick.webp` は、エディターで再生している画面をそのまま録画して作ります。`capture.ps1 -Name glass_kick` に含まれています。単独で実行する場合は次のとおりです。
+
+```powershell
+./Tools/capture_editor.ps1
+```
+
+```powershell
+python Tools/make_kick_loop.py Recordings/editor.mkv Media/glass_kick
+```
+
+- 約 1 分間、Unity が最前面に出ます。画面がそのまま写るので、ほかの窓を重ねないでください。
+- 1920 × 1080、表示倍率 150% の画面を前提にしています。違う環境では、`make_kick_loop.py` の切り抜き範囲を変えてください。
+- Game ビューは 3840 × 1529 で描き、Low Resolution Aspect Ratios をオフ、倍率を全体が収まる値に自動でそろえます。
+- 実時間で録画するので、ほかの映像と違って PC の速度に左右されます。止まったコマが一番少ない回を自動で選びます。
 
 途中の動きを軽い GIF で確認する場合は、撮影済みの絵から作成できます。
 
@@ -87,16 +104,15 @@ python Tools/make_gif.py Recordings/storm storm_check.gif --every 4 --size 640x2
 
 ## 蹴りの進行
 
-再生速度は、4.8 秒から 5.77 秒の間だけ落とします。カメラの点は `UnityChanGlassKick` の `GlassDirector` にあります。
+再生速度は終始等速です。カメラの点は `UnityChanGlassKick` の `GlassDirector` にあります。
 
 | 秒 | 出来事 |
 | --- | --- |
 | 1.5、2.0、2.5 | 背後の鏡が 1 枚ずつ割れる |
 | 3.75 | 回し蹴りを始める |
-| 4.87 | 再生速度が 0.15 になる |
-| 5.49 | つま先がガラスに届き、正面のガラスが割れる |
-| 5.63 〜 5.77 | 残りの 5 枚が割れ、再生速度が 1 に戻る |
-| 9.0 | モーションが終わり、同じ姿勢から待機に戻る |
+| 4.94 | つま先がガラスに届き、正面のガラスが割れる |
+| 4.97 〜 5.02 | 残りの 5 枚が割れる |
+| 8.25 | モーションが終わり、同じ姿勢から待機に戻る |
 
 ## 嵐のカメラ
 
