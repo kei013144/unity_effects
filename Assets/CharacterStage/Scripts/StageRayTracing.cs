@@ -18,6 +18,10 @@ namespace UnityEffects.CharacterStage
         private const int k_maxBodyParts = 64;
         private const int k_debrisPart = 63;
 
+        // レイと重なるビットが1つも無い物は、当たり判定から外れる
+        private const uint k_visibleMask = 0xFF;
+        private const uint k_hiddenMask = 0;
+
         private static readonly int s_startId = Shader.PropertyToID("_LaserStart");
         private static readonly int s_endId = Shader.PropertyToID("_LaserEnd");
         private static readonly int s_colorId = Shader.PropertyToID("_LaserColor");
@@ -44,6 +48,7 @@ namespace UnityEffects.CharacterStage
         private RayTracingAccelerationStructure m_accelStruct;
         private GlobalKeyword m_rayTracedKeyword;
         private readonly List<Renderer> m_debris = new();
+        private readonly List<(int Handle, Transform Transform)> m_shownPieces = new();
         private readonly List<Renderer> m_bodyParts = new();
         private readonly Vector4[] m_bodyColors = new Vector4[k_maxBodyParts];
 
@@ -71,6 +76,7 @@ namespace UnityEffects.CharacterStage
             ClearLaser();
             Shader.SetKeyword(m_rayTracedKeyword, false);
             m_debris.Clear();
+            m_shownPieces.Clear();
             m_bodyParts.Clear();
             m_accelStruct?.Dispose();
             m_accelStruct = null;
@@ -119,6 +125,41 @@ namespace UnityEffects.CharacterStage
             m_debris.Add(piece);
         }
 
+        /// <summary>
+        /// あとで見せる物を、レイに当たらない状態で先に加えておく。返した番号を <see cref="ShowPiece"/> に渡すと見える
+        /// </summary>
+        /// <remarks>
+        /// 初めて加えた形は、レイを当てるための構造を作るのに時間がかかる。割れた瞬間にまとめて加えると映像が止まる。
+        /// Renderer で加えると、非表示の間は構造が作られないので、メッシュで加える
+        /// </remarks>
+        public int PreparePiece(Mesh mesh, Material material, Matrix4x4 matrix, uint partNumber)
+        {
+            if (m_accelStruct == null)
+                return -1;
+
+            // 1つ目のサブメッシュ（板の表）だけにレイを当てる
+            var config = new RayTracingMeshInstanceConfig(mesh, 0, material)
+            {
+                subMeshFlags = RayTracingSubMeshFlags.Enabled,
+                enableTriangleCulling = false,
+                dynamicGeometry = false,
+                mask = k_hiddenMask,
+            };
+            return m_accelStruct.AddInstance(config, matrix, null, partNumber);
+        }
+
+        /// <summary>
+        /// <see cref="PreparePiece"/> で加えておいた物をレイに当たるようにし、piece の動きに合わせる
+        /// </summary>
+        public void ShowPiece(int handle, Transform piece)
+        {
+            if (m_accelStruct == null || handle < 0)
+                return;
+
+            m_accelStruct.UpdateInstanceMask(handle, k_visibleMask);
+            m_shownPieces.Add((handle, piece));
+        }
+
         public void RemovePiece(Renderer piece)
         {
             if (m_debris.Remove(piece))
@@ -153,6 +194,9 @@ namespace UnityEffects.CharacterStage
 
             foreach (Renderer piece in m_debris)
                 m_accelStruct.UpdateInstanceTransform(piece);
+
+            foreach ((int handle, Transform piece) in m_shownPieces)
+                m_accelStruct.UpdateInstanceTransform(handle, piece.localToWorldMatrix);
 
             // 骨で動く体は形が毎フレーム変わるので、レイを当てるための構造も作り直す
             m_accelStruct.Build();

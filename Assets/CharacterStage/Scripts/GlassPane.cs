@@ -59,6 +59,7 @@ namespace UnityEffects.CharacterStage
         #region メンバ変数
 
         private readonly List<Rigidbody> m_shards = new();
+        private readonly List<int> m_rayTracingHandles = new();
         private readonly List<Mesh> m_meshes = new();
         private Material m_intactMaterial;
         private Material m_shardMaterial;
@@ -96,6 +97,7 @@ namespace UnityEffects.CharacterStage
                 body.angularDamping = 0.2f;
                 body.maxAngularVelocity = 30f;
                 m_shards.Add(body);
+                m_rayTracingHandles.Add(m_stageRayTracing.PreparePiece(mesh, m_shardMaterial, piece.transform.localToWorldMatrix, Part));
             }
         }
 
@@ -130,8 +132,9 @@ namespace UnityEffects.CharacterStage
 
             m_stageRayTracing.RemovePiece(m_intact.GetComponent<Renderer>());
             m_intact.SetActive(false);
-            foreach (Rigidbody shard in m_shards)
+            for (int i = 0; i < m_shards.Count; i++)
             {
+                Rigidbody shard = m_shards[i];
                 Vector2 fromImpact = (Vector2)shard.transform.localPosition - m_impact;
                 float near = Mathf.Exp(-fromImpact.magnitude * 1.3f);
                 float forward = Mathf.Lerp(0.15f, 1f, near) * Range(0.5f, 1.2f);
@@ -143,7 +146,7 @@ namespace UnityEffects.CharacterStage
                 shard.gameObject.SetActive(true);
                 shard.linearVelocity = velocity;
                 shard.angularVelocity = new Vector3(Range(-1f, 1f), Range(-1f, 1f), Range(-1f, 1f)) * (0.8f + near * 5f);
-                m_stageRayTracing.AddPiece(shard.GetComponent<Renderer>(), Part);
+                m_stageRayTracing.ShowPiece(m_rayTracingHandles[i], shard.transform);
             }
         }
 
