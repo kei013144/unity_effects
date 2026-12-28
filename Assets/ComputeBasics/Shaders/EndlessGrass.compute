@@ -1,0 +1,70 @@
+#pragma kernel PlaceBlades
+
+#include "EndlessGrass.hlsl"
+#include "EndlessGround.hlsl"
+
+// 画面に写る草だけを、前から詰めて入れる
+AppendStructuredBuffer<Blade> _Blades;
+
+int2 _FirstCell;
+uint _Cells;
+float _CellSize;
+float _Height;
+float _Randomness;
+
+float3 _CameraPosition;
+float4x4 _ViewProjection;
+
+// 草がよける相手。xyz が足元の位置、w がよける半径
+float4 _Player;
+
+// マスの番号ごとに決まった、0 〜 1 のばらばらな値を返す
+float Random(int2 cell, uint seed)
+{
+    uint n = uint(cell.x) * 1597334677u ^ uint(cell.y) * 3812015801u ^ seed * 2798796415u;
+    n = (n ^ n >> 16) * 2246822507u;
+    n = (n ^ n >> 13) * 3266489909u;
+    n ^= n >> 16;
+    return (n >> 8) / 16777216.0;
+}
+
+// カメラに写らない草なら false を返す
+bool IsVisible(float3 position)
+{
+    float4 clip = mul(_ViewProjection, float4(position, 1.0));
+    float limit = clip.w + _Height * 3.0;
+    return limit > 0.0 && abs(clip.x) < limit && abs(clip.y) < limit;
+}
+
+// 1マス分の仕事。自分のマスに草を1本生やす
+[numthreads(8, 8, 1)]
+void PlaceBlades(uint3 id : SV_DispatchThreadID)
+{
+    int2 cell = _FirstCell + int2(id.xy);
+
+    // マスの真ん中から、ばらばらな向きへずらす
+    float2 offset = float2(Random(cell, 1), Random(cell, 2)) - 0.5;
+    float2 xz = (cell + 0.5 + offset * _Randomness) * _CellSize;
+
+    Blade blade;
+    blade.position = float3(xz.x, GroundHeight(xz), xz.y);
+    blade.height = _Height * lerp(1.0, lerp(0.5, 1.3, Random(cell, 3)), _Randomness);
+    blade.angle = Random(cell, 4) * 6.2832 * _Randomness;
+    blade.random = Random(cell, 5) * _Randomness;
+
+    // 草が生える範囲の端で、少しずつ低くする
+    float reach = _Cells * _CellSize * 0.5;
+    blade.height *= 1.0 - smoothstep(0.7, 1.0, distance(xz, _CameraPosition.xz) / reach);
+
+    // 急な斜面には生やさない
+    blade.height *= smoothstep(0.75, 0.9, GroundNormal(xz).y);
+    if (blade.height <= 0.01 || !IsVisible(blade.position))
+        return;
+
+    // 足元の草を、外側へ倒す
+    float2 away = xz - _Player.xz;
+    float near = 1.0 - smoothstep(0.3, 1.0, length(away) / _Player.w);
+    blade.push = normalize(away + 1e-4) * near;
+
+    _Blades.Append(blade);
+}

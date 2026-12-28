@@ -1,0 +1,82 @@
+#pragma kernel Press
+
+// 砂のへこみ（メートル）を入れた画像。0 が踏む前、マイナスが足跡、プラスがふちの盛り上がり
+RWTexture2D<float> _Trail;
+int _Size;
+
+// 1画素の大きさ（メートル）
+float _TexelSize;
+
+// 画像が受け持つ範囲の、左手前の画素の番号。今のフレームと、前のフレーム
+int2 _First;
+int2 _PreviousFirst;
+
+// 左右の足。xy がかかと、zw がつま先の位置（メートル）
+float4 _Feet[2];
+
+// 足ごとの、へこませる深さ（メートル）。0 なら踏んでいない
+float4 _Depths;
+float _Radius;
+
+// 場所ごとに決まった、0 〜 1 のばらばらな値を返す
+float Random(int2 cell)
+{
+    uint n = uint(cell.x) * 1597334677u ^ uint(cell.y) * 3812015801u;
+    n = (n ^ n >> 15) * 2246822507u;
+    n ^= n >> 13;
+    return (n >> 8) / 16777216.0;
+}
+
+// ばらばらな値の間をなめらかにつなぐ
+float Noise(float2 p)
+{
+    int2 cell = int2(floor(p));
+    float2 t = frac(p);
+    t = t * t * (3.0 - 2.0 * t);
+    float bottom = lerp(Random(cell), Random(cell + int2(1, 0)), t.x);
+    float top = lerp(Random(cell + int2(0, 1)), Random(cell + int2(1, 1)), t.x);
+    return lerp(bottom, top, t.y);
+}
+
+// 1画素分の仕事
+[numthreads(8, 8, 1)]
+void Press(uint3 id : SV_DispatchThreadID)
+{
+    // この画素が今、世界のどこを受け持つか。範囲から外れた画素は、進む先の画素に生まれ変わる
+    int2 cell = _First + ((int2(id.xy) - _First) & (_Size - 1));
+    bool isNew = any(cell < _PreviousFirst) || any(cell >= _PreviousFirst + _Size);
+    float height = isNew ? 0.0 : _Trail[id.xy];
+
+    float2 position = (cell + 0.5) * _TexelSize;
+    for (int i = 0; i < 2; i++)
+    {
+        float2 foot = _Feet[i].zw - _Feet[i].xy;
+        float2 offset = position - _Feet[i].xy;
+        if (_Depths[i] <= 0.0 || dot(offset, offset) > 0.25)
+            continue;
+
+        // かかと 0 〜 つま先 1。土踏まずは細く浅く、指の付け根は太く深くする
+        float along = saturate(dot(offset, foot) / dot(foot, foot));
+        float arch = exp(-pow((along - 0.42) / 0.17, 2.0));
+        float ball = exp(-pow((along - 0.76) / 0.20, 2.0));
+        float radius = _Radius * (0.85 - 0.30 * arch + 0.25 * ball);
+        float depth = _Depths[i] * (0.90 - 0.45 * arch + 0.15 * ball);
+
+        // 輪郭への距離。足の中ではマイナスになる。乾いた砂は崩れるので、輪郭を不規則にする
+        float distance = length(offset - foot * along) - radius;
+        distance += (Noise(position * 55.0) - 0.5) * 0.016 + (Noise(position * 130.0) - 0.5) * 0.008;
+
+        // 壁は垂直に立たず、なだらかに崩れる。底にも崩れた砂が少し残る
+        float wall = smoothstep(-0.018, 0.034, distance);
+        float dent = -depth * (1.0 - wall) + (Noise(position * 90.0) - 0.5) * 0.007 * (1.0 - wall);
+
+        // 押しのけられた砂は、場所によって高さの違う盛り上がりになる
+        float ridge = depth * 0.42 * exp(-pow((distance - 0.045) / 0.024, 2.0)) * (0.35 + 0.9 * Noise(position * 28.0));
+        if (wall < 0.98)
+            height = min(height, dent + ridge);
+        else if (height >= 0.0)
+            height = max(height, ridge);
+    }
+
+    _Trail[id.xy] = height;
+}
