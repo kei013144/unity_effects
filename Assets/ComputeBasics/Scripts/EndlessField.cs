@@ -3,11 +3,21 @@
 namespace UnityEffects.ComputeBasics
 {
     /// <summary>
-    /// 無限に続くフィールド。プレイヤーの周りの区画だけを持ち、離れた区画を進む先へ回して使い回す
+    /// 無限に続くフィールド。プレイヤーの周りの区画だけを持ち、離れた区画を進む先へ回して使い回す。
+    /// 遠くの木や岩は、近づくにつれてフェードで現れる
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class EndlessField : MonoBehaviour
     {
+        #region 定数
+
+        // 木の枝が、区画の線からはみ出す長さ（メートル）
+        private const float k_overhang = 4f;
+
+        private static readonly int s_fieldFadeId = Shader.PropertyToID("_FieldFade");
+
+        #endregion
+
         #region Inspector設定
 
         [Tooltip("この Transform の周りに区画を並べる")]
@@ -28,6 +38,9 @@ namespace UnityEffects.ComputeBasics
         [Tooltip("世界の番号。変えると、別の配置の世界になる")]
         [SerializeField] private int m_seed = 1;
 
+        [Tooltip("うっすら見え始めてから、はっきり見えるまでの距離（メートル）。0 に近いほど急に現れる")]
+        [SerializeField, Range(0.1f, 40f)] private float m_fadeLength = 18f;
+
         #endregion
 
         #region メンバ変数
@@ -39,6 +52,7 @@ namespace UnityEffects.ComputeBasics
 
         private void Start()
         {
+            UpdateFade();
             m_chunks = new Transform[m_count * m_count];
             m_cells = new Vector2Int[m_chunks.Length];
             for (int i = 0; i < m_chunks.Length; i++)
@@ -49,8 +63,15 @@ namespace UnityEffects.ComputeBasics
             }
         }
 
+        // 値を残すと、このコンポーネントのないシーンでも木や岩が消える
+        private void OnDisable()
+        {
+            Shader.SetGlobalVector(s_fieldFadeId, Vector4.zero);
+        }
+
         private void Update()
         {
+            UpdateFade();
             for (int i = 0; i < m_chunks.Length; i++)
             {
                 Vector2Int cell = GetCell(i);
@@ -60,6 +81,14 @@ namespace UnityEffects.ComputeBasics
                 m_cells[i] = cell;
                 Fill(m_chunks[i], cell);
             }
+        }
+
+        // 区画が必ず並んでいる距離の内側で、木や岩を消し終える。EndlessItem.shader が使う
+        private void UpdateFade()
+        {
+            float end = (m_count - 1) * 0.5f * m_chunkSize - k_overhang;
+            float start = Mathf.Max(end - m_fadeLength, 0f);
+            Shader.SetGlobalVector(s_fieldFadeId, new Vector4(m_player.position.x, m_player.position.z, start, end));
         }
 
         // i 番の区画が、今どのマスを受け持つか。m_count マスおきの候補から、プレイヤーに一番近いものを選ぶ
