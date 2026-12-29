@@ -417,6 +417,7 @@ MonoBehaviour:
   - Seconds: 0
     State: RUN00_F
     FadeSeconds: 0
+    StartSeconds: 0.05
 --- !u!4 &675199123
 Transform:
   m_ObjectHideFlags: 0

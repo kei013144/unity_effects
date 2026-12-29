@@ -182,6 +182,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 6831039565271593129, guid: 1ea3c539ded3134449a3bedf47503a35, type: 3}
       insertIndex: -1
       addedObject: {fileID: 33672582}
+    - targetCorrespondingSourceObject: {fileID: 6831039565271593129, guid: 1ea3c539ded3134449a3bedf47503a35, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 33672583}
   m_SourcePrefab: {fileID: 100100000, guid: 1ea3c539ded3134449a3bedf47503a35, type: 3}
 --- !u!4 &33672579 stripped
 Transform:
@@ -215,7 +218,7 @@ MonoBehaviour:
   m_ground: {fileID: 408799480}
   m_sand: {fileID: 0}
   m_state: RUN00_F
-  m_motionSpeed: 1.3
+  m_motionSpeed: 1.55
   m_speed: 6.5
   m_turnSpeed: 80
   m_sway: 6
@@ -227,6 +230,23 @@ MonoBehaviour:
   m_toeLength: 0.045
   m_landHeight: 0.05
   m_landSpeed: 0.8
+--- !u!114 &33672583
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 33672581}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 897dc8cfd59324d43a24c6585a61c1b0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UnityEffects.ComputeBasics.EndlessStride
+  m_ground: {fileID: 408799480}
+  m_strideScale: 2
+  m_reach: 0.34
+  m_maxSwing: 0.5
+  m_landHeight: 0.13
 --- !u!1 &408799479
 GameObject:
   m_ObjectHideFlags: 0

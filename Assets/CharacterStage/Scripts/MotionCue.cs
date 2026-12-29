@@ -17,5 +17,8 @@ namespace UnityEffects.CharacterStage
 
         [Tooltip("前のモーションから混ぜて移る秒数。0 でその瞬間に切り替わる")]
         public float FadeSeconds;
+
+        [Tooltip("モーションの何秒目から始めるか。時間を止める瞬間の姿勢を選べる")]
+        public float StartSeconds;
     }
 }

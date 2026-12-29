@@ -33,7 +33,7 @@ namespace UnityEffects.CharacterStage
             while (m_next < m_cues.Length && m_cues[m_next].Seconds <= m_seconds)
             {
                 MotionCue cue = m_cues[m_next++];
-                m_animator.CrossFadeInFixedTime(cue.State, cue.FadeSeconds, 0, 0f);
+                m_animator.CrossFadeInFixedTime(cue.State, cue.FadeSeconds, 0, cue.StartSeconds);
             }
         }
     }
