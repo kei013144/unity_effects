@@ -2,6 +2,7 @@
 
 #include "EndlessGrass.hlsl"
 #include "EndlessGround.hlsl"
+#include "EndlessRandom.hlsl"
 
 // 画面に写る草だけを、前から詰めて入れる
 AppendStructuredBuffer<Blade> _Blades;
@@ -17,16 +18,6 @@ float4x4 _ViewProjection;
 
 // 草がよける相手。xyz が足元の位置、w がよける半径
 float4 _Player;
-
-// マスの番号ごとに決まった、0 〜 1 のばらばらな値を返す
-float Random(int2 cell, uint seed)
-{
-    uint n = uint(cell.x) * 1597334677u ^ uint(cell.y) * 3812015801u ^ seed * 2798796415u;
-    n = (n ^ n >> 16) * 2246822507u;
-    n = (n ^ n >> 13) * 3266489909u;
-    n ^= n >> 16;
-    return (n >> 8) / 16777216.0;
-}
 
 // カメラに写らない草なら false を返す
 bool IsVisible(float3 position)

@@ -1,0 +1,275 @@
+#pragma kernel BuildBranches
+#pragma kernel BuildLeaves
+#pragma kernel BuildRocks
+#pragma kernel PaintLeaves
+#pragma kernel PlaceProps
+
+#include "EndlessProps.hlsl"
+#include "EndlessGround.hlsl"
+#include "EndlessRandom.hlsl"
+
+// 数を変えるときは、EndlessProps.cs の定数も合わせる
+#define BRANCH_COUNT 63
+#define BRANCH_SEGMENTS 4
+#define BRANCH_SIDES 8
+#define BRANCH_VERTICES (BRANCH_COUNT * BRANCH_SEGMENTS * BRANCH_SIDES * 6)
+#define LEAF_FIRST_BRANCH 16
+#define LEAF_CARDS 672
+#define ROCK_GRID 14
+#define ROCK_VERTICES (6 * ROCK_GRID * ROCK_GRID * 6)
+
+RWStructuredBuffer<PropVertex> _Vertices;
+
+// 四角形1枚は三角形2枚
+static const float2 k_corners[6] = { float2(0, 0), float2(0, 1), float2(1, 1), float2(0, 0), float2(1, 1), float2(1, 0) };
+
+// ---- 木の枝 ----
+
+struct Branch
+{
+    float3 start;
+    float3 bend;
+    float3 end;
+    float startRadius;
+    float endRadius;
+};
+
+// 向き axis から angle だけ傾けた向きを返す。turn は傾ける方角
+float3 Tilt(float3 axis, float angle, float turn)
+{
+    float3 side = normalize(cross(axis, float3(0.31, 0.12, 0.94)));
+    float3 front = cross(side, axis);
+    return axis * cos(angle) + (side * cos(turn) + front * sin(turn)) * sin(angle);
+}
+
+// 幹を 1 番とし、i 番の枝は、i * 2 番と i * 2 + 1 番の2本に分かれる
+// 自分の番号を2進数で見ると、幹からたどる道順になっている
+Branch GetBranch(uint index, uint tree)
+{
+    float3 direction = Tilt(float3(0, 1, 0), 0.08, Random(int2(tree, 0), 1) * 6.2832);
+    float size = lerp(2.0, 2.5, Random(int2(tree, 0), 2));
+    float radius = 0.21;
+
+    Branch branch;
+    branch.start = float3(0.0, -0.3, 0.0);
+    branch.bend = branch.start + float3(0.0, size * 0.5, 0.0);
+    branch.end = branch.start + direction * size;
+    branch.startRadius = radius;
+    branch.endRadius = radius * 0.8;
+
+    uint current = 1;
+    for (int bit = (int)firstbithigh(index) - 1; bit >= 0; bit--)
+    {
+        uint parent = current;
+        uint isSide = index >> bit & 1;
+        current = current * 2 + isSide;
+
+        // 片方はほぼまっすぐ伸び、もう片方は横へ大きく開く
+        float turn = Random(int2(tree, parent), 3) * 6.2832 + isSide * 3.1416;
+        float angle = (isSide ? 0.85 : 0.35) * lerp(0.75, 1.25, Random(int2(tree, current), 4));
+        float3 previous = normalize(branch.end - branch.bend);
+        direction = normalize(Tilt(direction, angle, turn) + float3(0.0, 0.18, 0.0));
+        size *= (isSide ? 0.72 : 0.8) * lerp(0.85, 1.1, Random(int2(tree, current), 5));
+
+        branch.start = branch.end;
+        branch.bend = branch.start + previous * size * 0.4;
+        branch.end = branch.start + direction * size;
+        branch.startRadius = branch.endRadius;
+        branch.endRadius = branch.startRadius * (isSide ? 0.55 : 0.72);
+    }
+    return branch;
+}
+
+// 頂点1個分の仕事。番号から、どの枝の、何段目の、どの角かを求める
+[numthreads(64, 1, 1)]
+void BuildBranches(uint3 id : SV_DispatchThreadID)
+{
+    uint tree = id.x / BRANCH_VERTICES;
+    uint local = id.x % BRANCH_VERTICES;
+    uint quad = local / 6;
+    float2 corner = k_corners[local % 6];
+    uint side = quad % BRANCH_SIDES;
+    uint segment = quad / BRANCH_SIDES % BRANCH_SEGMENTS;
+    Branch branch = GetBranch(quad / (BRANCH_SIDES * BRANCH_SEGMENTS) + 1, tree);
+
+    // 枝の中心線。3つの点を通る曲線にする
+    float t = (segment + corner.y) / BRANCH_SEGMENTS;
+    float3 center = lerp(lerp(branch.start, branch.bend, t), lerp(branch.bend, branch.end, t), t);
+    float3 forward = normalize(lerp(branch.bend - branch.start, branch.end - branch.bend, t));
+
+    // 中心線のまわりに輪を作る。根元は少し広げる
+    float turn = (side + corner.x) / BRANCH_SIDES * 6.2832;
+    float3 normal = Tilt(forward, 1.5708, turn);
+    float radius = lerp(branch.startRadius, branch.endRadius, t) * (1.0 + 0.9 * exp(-max(center.y, 0.0) * 5.0));
+
+    PropVertex vertex;
+    vertex.position = center + normal * radius;
+    vertex.normal = normal;
+    vertex.shade = lerp(1.0, 0.55, smoothstep(1.5, 3.5, center.y));
+    vertex.uv = float2((side + corner.x) / BRANCH_SIDES, center.y);
+    _Vertices[id.x] = vertex;
+}
+
+// ---- 木の葉 ----
+
+// 枝先の近くに、葉の束を描いた四角形を散らす
+[numthreads(64, 1, 1)]
+void BuildLeaves(uint3 id : SV_DispatchThreadID)
+{
+    uint tree = id.x / (LEAF_CARDS * 6);
+    uint card = id.x / 6 % LEAF_CARDS;
+    float2 corner = k_corners[id.x % 6] - 0.5;
+
+    // 細い枝だけに順番に割り当てる
+    uint index = LEAF_FIRST_BRANCH + card % (BRANCH_COUNT + 1 - LEAF_FIRST_BRANCH);
+    Branch branch = GetBranch(index, tree);
+
+    int2 key = int2(tree * 1000 + card, 7);
+    float z = Random(key, 1) * 2.0 - 1.0;
+    float turn = Random(key, 2) * 6.2832;
+    float3 outward = float3(sqrt(1.0 - z * z) * float2(cos(turn), sin(turn)), z).xzy;
+    float3 center = lerp(branch.start, branch.end, 0.4 + 0.6 * Random(key, 3)) + outward * float3(0.5, 0.36, 0.5) * sqrt(Random(key, 4));
+
+    // 四角形の向き。束の外側を向くように、ばらつきを残してそろえる
+    float3 facing = normalize(outward + float3(0.0, 0.5, 0.0) + (float3(Random(key, 5), Random(key, 6), Random(key, 7)) - 0.5) * 1.6);
+    float3 right = Tilt(facing, 1.5708, Random(key, 8) * 6.2832);
+    float3 up = cross(facing, right);
+    float size = lerp(0.6, 0.95, Random(key, 9));
+    float3 position = center + (right * corner.x + up * corner.y) * size;
+
+    // 法線は四角形の向きではなく、葉のかたまりの中心から外へ向ける。丸いかたまりに見える
+    float3 crown = float3(0.0, 3.9, 0.0);
+    PropVertex vertex;
+    vertex.position = position;
+    vertex.normal = normalize(normalize(position - branch.end + outward * 0.3) + normalize(position - crown) * 1.2);
+    vertex.shade = saturate(0.35 + 0.3 * length((position - crown) * float3(0.5, 0.65, 0.5))) * lerp(0.8, 1.1, Random(key, 10));
+    vertex.uv = corner + 0.5;
+    _Vertices[id.x] = vertex;
+}
+
+RWTexture2D<float4> _LeafImage;
+float _LeafImageSize;
+
+// 1ピクセル分の仕事。葉を何枚も重ねた束を描く。r が明るさ、a が葉のある場所
+[numthreads(8, 8, 1)]
+void PaintLeaves(uint3 id : SV_DispatchThreadID)
+{
+    float2 uv = (id.xy + 0.5) / _LeafImageSize;
+    float4 color = float4(0.7, 0.7, 0.7, 0.0);
+    for (int i = 0; i < 34; i++)
+    {
+        int2 key = int2(i, 77);
+        float turn = i * 2.4 + Random(key, 1);
+        float2 forward = float2(cos(turn), sin(turn));
+        float2 root = 0.5 + forward * sqrt((34 - i) / 34.0) * 0.27;
+        forward = normalize(forward + (float2(Random(key, 2), Random(key, 3)) - 0.5) * 1.6);
+
+        // 葉の根元から見た位置。a が縦、b が横
+        float size = lerp(0.15, 0.21, Random(key, 4));
+        float a = dot(uv - root, forward) / size;
+        float b = dot(uv - root, float2(-forward.y, forward.x)) / size;
+        float width = 0.33 * pow(saturate(sin(saturate(a) * 3.1416)), 0.8) * (1.15 - 0.5 * a);
+        if (a <= 0.0 || a >= 1.0 || abs(b) > width)
+            continue;
+
+        float vein = 1.0 - smoothstep(0.0, 0.035, abs(b));
+        float light = lerp(0.6, 1.0, Random(key, 5)) * (b > 0.0 ? 1.0 : 0.88) + vein * 0.15;
+        color = float4(light, light, light, 1.0);
+    }
+    _LeafImage[id.xy] = color;
+}
+
+// ---- 岩 ----
+
+// 球を、ばらばらな向きの平面で切り落とした形
+float3 GetRockSurface(float3 direction, uint rock)
+{
+    float radius = 1.0;
+    for (uint i = 0; i < 18; i++)
+    {
+        int2 key = int2(rock * 100 + i, 31);
+        float z = Random(key, 1) * 2.0 - 1.0;
+        float turn = Random(key, 2) * 6.2832;
+        float3 plane = float3(sqrt(1.0 - z * z) * float2(cos(turn), sin(turn)), z);
+        float facing = dot(direction, plane);
+        if (facing > 0.0)
+            radius = min(radius, lerp(0.62, 0.9, Random(key, 3)) / facing);
+    }
+
+    // 平らな面に、細かいでこぼこを足す
+    radius += 0.018 * sin(direction.x * 11.0 + rock) * sin(direction.y * 13.0) * sin(direction.z * 12.0 + rock * 2.0);
+    return direction * radius * float3(1.0, lerp(0.6, 0.85, Random(int2(rock, 5), 4)), lerp(0.7, 1.0, Random(int2(rock, 5), 5)));
+}
+
+// 立方体の6面をマス目に分け、中心からの向きにそろえると球になる
+[numthreads(64, 1, 1)]
+void BuildRocks(uint3 id : SV_DispatchThreadID)
+{
+    uint rock = id.x / ROCK_VERTICES;
+    uint quad = id.x % ROCK_VERTICES / 6;
+    uint2 cell = uint2(quad % ROCK_GRID, quad / ROCK_GRID % ROCK_GRID);
+    uint face = quad / (ROCK_GRID * ROCK_GRID);
+
+    float2 xy = (cell + k_corners[id.x % 6]) / ROCK_GRID * 2.0 - 1.0;
+    float3 cube = float3(xy, face % 2 ? 1.0 : -1.0);
+    cube = face < 2 ? cube : face < 4 ? cube.zxy : cube.yzx;
+    float3 direction = normalize(cube);
+
+    // 隣の2点との差から、面の向きを求める
+    float3 side = Tilt(direction, 1.5708, 0.0);
+    float3 up = cross(direction, side);
+    float3 position = GetRockSurface(direction, rock);
+    float3 normal = normalize(cross(GetRockSurface(normalize(direction + side * 0.02), rock) - position, GetRockSurface(normalize(direction + up * 0.02), rock) - position));
+
+    PropVertex vertex;
+    vertex.position = position;
+    vertex.normal = dot(normal, direction) < 0.0 ? -normal : normal;
+    vertex.shade = lerp(0.6, 1.0, smoothstep(-0.2, 0.4, position.y));
+    vertex.uv = xy;
+    _Vertices[id.x] = vertex;
+}
+
+// ---- 置き場所 ----
+
+AppendStructuredBuffer<Prop> _Trees;
+AppendStructuredBuffer<Prop> _Rocks;
+
+int2 _FirstCell;
+float _CellSize;
+float _TreeRate;
+float _RockRate;
+uint _Shapes;
+
+// xy がプレイヤーの位置、z が薄くなり始める距離、w が消える距離
+float4 _Fade;
+
+// 1マス分の仕事。くじを引いて、木か岩を1つ置く
+[numthreads(8, 8, 1)]
+void PlaceProps(uint3 id : SV_DispatchThreadID)
+{
+    int2 cell = _FirstCell + int2(id.xy);
+    float lot = Random(cell, 11);
+    bool isTree = lot < _TreeRate;
+    if (lot >= _TreeRate + _RockRate)
+        return;
+
+    float2 offset = float2(Random(cell, 12), Random(cell, 13)) - 0.5;
+    float2 xz = (cell + 0.5 + offset * 0.8) * _CellSize;
+
+    // 遠いほど薄くする。急な斜面には置かない
+    Prop prop;
+    prop.fade = 1.0 - smoothstep(_Fade.z, _Fade.w, distance(xz, _Fade.xy));
+    if (prop.fade <= 0.0 || GroundNormal(xz).y < 0.9)
+        return;
+
+    float size = Random(cell, 14);
+    prop.scale = isTree ? lerp(0.8, 1.3, size) : lerp(0.5, 1.7, size * size);
+    prop.position = float3(xz.x, GroundHeight(xz) + (isTree ? 0.0 : prop.scale * 0.35), xz.y);
+    prop.angle = Random(cell, 15) * 6.2832;
+    prop.shape = min(uint(Random(cell, 16) * _Shapes), _Shapes - 1);
+
+    if (isTree)
+        _Trees.Append(prop);
+    else
+        _Rocks.Append(prop);
+}

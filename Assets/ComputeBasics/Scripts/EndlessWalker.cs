@@ -1,9 +1,10 @@
 ﻿using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace UnityEffects.ComputeBasics
 {
     /// <summary>
-    /// 地面の高さに合わせて歩き続けるキャラクターと、隣を歩くカメラ。砂を指定すると足跡を残す
+    /// 地面の高さに合わせて前へ進み続けるキャラクターと、後を追うカメラ。A と D で曲がれる。砂を指定すると足跡を残す
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class EndlessWalker : MonoBehaviour
@@ -11,7 +12,7 @@ namespace UnityEffects.ComputeBasics
         #region Inspector設定
 
         [Header("参照（必須）")]
-        [Tooltip("歩くモーションを再生する Animator。足跡を残すには Humanoid のモデルが必要")]
+        [Tooltip("歩く、走るなどのモーションを再生する Animator。足跡を残すには Humanoid のモデルが必要")]
         [SerializeField] private Animator m_animator;
 
         [Tooltip("一緒に進むカメラ")]
@@ -28,10 +29,16 @@ namespace UnityEffects.ComputeBasics
         [Tooltip("再生する Animator のステート名")]
         [SerializeField] private string m_state = "WALK00_F";
 
-        [Tooltip("進む速さ（メートル毎秒）。モーションの歩幅と合わないと、足が滑って見える")]
-        [SerializeField, Range(0f, 5f)] private float m_speed = 0.85f;
+        [Tooltip("モーションの再生速度。1 より大きいと、足の運びが速くなる")]
+        [SerializeField, Range(0.5f, 2f)] private float m_motionSpeed = 1f;
 
-        [Tooltip("左右へ蛇行する角速度（度毎秒）。0 でまっすぐ歩く")]
+        [Tooltip("進む速さ（メートル毎秒）。モーションの歩幅と合わないと、足が滑って見える")]
+        [SerializeField, Range(0f, 15f)] private float m_speed = 0.85f;
+
+        [Tooltip("A と D のキーで、1秒に曲がれる角度")]
+        [SerializeField, Range(0f, 180f)] private float m_turnSpeed = 80f;
+
+        [Tooltip("キーを押していないときに、左右へ蛇行する角速度（度毎秒）。0 でまっすぐ進む")]
         [SerializeField, Range(0f, 60f)] private float m_sway = 6f;
 
         [Tooltip("体を地面に沈める深さ（メートル）。足跡の深さと合わせる")]
@@ -43,6 +50,9 @@ namespace UnityEffects.ComputeBasics
 
         [Tooltip("キャラクターから見た、カメラが見る点（メートル）")]
         [SerializeField] private Vector3 m_cameraTarget = new(0f, 0.8f, 0f);
+
+        [Tooltip("カメラが追いつく速さ。小さいほど、ゆったり遅れてついてくる")]
+        [SerializeField, Range(1f, 20f)] private float m_cameraFollow = 4f;
 
         [Header("足")]
         [Tooltip("足首の骨から、かかとの裏までの高さ（メートル）")]
@@ -62,20 +72,29 @@ namespace UnityEffects.ComputeBasics
         #region メンバ変数
 
         private readonly Vector3[] m_lastHeels = new Vector3[2];
+        private Quaternion m_cameraTurn;
+        private float m_cameraHeight;
 
         #endregion
 
         private void Start()
         {
+            m_animator.speed = m_motionSpeed;
             m_animator.Play(m_state);
+            StandOnGround();
+            m_cameraTurn = transform.rotation;
+            m_cameraHeight = transform.position.y;
         }
 
         private void Update()
         {
-            transform.Rotate(0f, Mathf.Sin(Time.time * 0.5f) * m_sway * Time.deltaTime, 0f);
-            Vector3 position = transform.position + m_speed * Time.deltaTime * transform.forward;
-            position.y = m_ground.GetHeight(position.x, position.z) - m_sink;
-            transform.position = position;
+            Keyboard keyboard = Keyboard.current;
+            float key = keyboard == null ? 0f : keyboard.dKey.ReadValue() - keyboard.aKey.ReadValue();
+            float turn = key != 0f ? key * m_turnSpeed : Mathf.Sin(Time.time * 0.5f) * m_sway;
+            transform.Rotate(0f, turn * Time.deltaTime, 0f);
+
+            transform.position += m_speed * Time.deltaTime * transform.forward;
+            StandOnGround();
         }
 
         // Animator が足を動かし終わったあとに踏む
@@ -89,11 +108,25 @@ namespace UnityEffects.ComputeBasics
             PressFoot(1, HumanBodyBones.RightFoot, HumanBodyBones.RightToes);
         }
 
+        private void StandOnGround()
+        {
+            Vector3 position = transform.position;
+            position.y = m_ground.GetHeight(position.x, position.z) - m_sink;
+            transform.position = position;
+        }
+
+        // 向きと高さは、少し遅れて追いかける。段差を上った瞬間に画面が揺れない
         private void MoveCamera()
         {
-            Vector3 position = transform.TransformPoint(m_cameraOffset);
-            position.y = Mathf.Max(position.y, m_ground.GetHeight(position.x, position.z) + 1.2f);
-            m_camera.transform.SetPositionAndRotation(position, Quaternion.LookRotation(transform.TransformPoint(m_cameraTarget) - position));
+            float follow = 1f - Mathf.Exp(-m_cameraFollow * Time.deltaTime);
+            m_cameraTurn = Quaternion.Slerp(m_cameraTurn, transform.rotation, follow);
+            m_cameraHeight = Mathf.Lerp(m_cameraHeight, transform.position.y, follow);
+
+            Vector3 center = new(transform.position.x, m_cameraHeight, transform.position.z);
+            Vector3 position = center + m_cameraTurn * m_cameraOffset;
+            position.y = Mathf.Max(position.y, m_ground.GetHeight(position.x, position.z) + 1.6f);
+            Vector3 target = center + m_cameraTurn * m_cameraTarget;
+            m_camera.transform.SetPositionAndRotation(position, Quaternion.LookRotation(target - position));
         }
 
         private void PressFoot(int foot, HumanBodyBones ankleBone, HumanBodyBones toeBone)
