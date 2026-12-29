@@ -24,6 +24,7 @@ README の映像と GPU 時間を、同じ条件で作り直すための手順�
 | 名前 | シーン | 秒数 | カメラ |
 | --- | --- | --- | --- |
 | `grass` | `Grassland` | 22 | シーンの設定どおり |
+| `endless_grass` | `EndlessGrass` | 6.6 | シーンの設定どおり |
 | `snow` | `SnowFloor` | 14 | シーンの設定どおり |
 | `glass_kick` | `UnityChanGlassKick` | 10.5 | シーンの設定どおり |
 | `glass` | `UnityChanGlass` | 30 | シーンの設定どおり |

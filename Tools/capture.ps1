@@ -5,7 +5,7 @@
 #   ./Tools/capture.ps1 -Name storm     1つだけ撮り直す
 #   ./Tools/capture.ps1 -Name storm -SkipRecording     撮影済みの絵から変換だけをやり直す
 param(
-    [string[]]$Name = @("glass_kick", "grass", "snow", "glass", "storm", "sand_wind", "sand_pile", "sand_steps", "sand_colors", "rebuild", "freeze"),
+    [string[]]$Name = @("glass_kick", "endless_grass", "grass", "snow", "glass", "storm", "sand_wind", "sand_pile", "sand_steps", "sand_colors", "rebuild", "freeze"),
     [string]$Unity = "C:/Program Files/Unity/Hub/Editor/6000.7.1f1/Editor/Unity.exe",
     [string]$Output = "Media",
     [switch]$SkipRecording
@@ -53,6 +53,10 @@ foreach ($item in $Name) {
         "grass" {
             Save-Frames grass "Assets/Grassland/Scenes/Grassland" 22 "-captureQuality", "video", "-captureSize", "1920,816"
             Save-Video grass 12 1200 42 880 "14M"
+        }
+        "endless_grass" {
+            Save-Frames endless_grass "Assets/ComputeBasics/Scenes/EndlessGrass" 6.6 $wide
+            Save-Video endless_grass 10 384 50 130 "24M"
         }
         "glass" {
             Save-Frames glass UnityChanGlass 30 "-captureQuality", "video", "-captureSize", "1920,816"

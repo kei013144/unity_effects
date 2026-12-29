@@ -18,6 +18,7 @@ Unity 6.7 LTS と URP で制作した、リアルタイムのキャラクター�
 - 割れ目の線から飛ぶ火花とガラスの粉を、最大 32,768 粒までコンピュートシェーダーで計算
 - 鏡とガラスの間で反射と屈折を最大 7 回たどり、最大 1,030 枚の破片の 1 枚ごとに周囲を映すレイトレーシング
 - 5 cm 間隔の草を GPU で配置し、384 m 先まで風になびく、終わりのない草原
+- 枝分かれする木と、球を切り落とした岩をコンピュートシェーダーで作り、走る先にフェードで出す草原
 - 波動方程式で動く 1024 × 1024 の水面と、屈折した光が水底に作る網目模様
 - 雨粒ごとに 1 本のレイを飛ばし、体と水面のどちらで跳ねるかを判定
 - 稲妻を線状の光源として扱い、体の影と水面への映り込みをレイトレーシングで計算
@@ -38,6 +39,7 @@ Unity 6.7 LTS と URP で制作した、リアルタイムのキャラクター�
 - [はじめかた](#はじめかた)
 - [蹴りとガラスの粉砕](#蹴りとガラスの粉砕)
 - [風になびく草原](#風になびく草原)
+- [どこまでも走れる草原](#どこまでも走れる草原)
 - [雪の足跡](#雪の足跡)
 - [鏡とガラスの粉砕](#鏡とガラスの粉砕)
 - [嵐の表現](#嵐の表現)
@@ -67,12 +69,13 @@ Unity 6.7 LTS と URP で制作した、リアルタイムのキャラクター�
 ## はじめかた
 
 1. リポジトリをクローンし、Unity Hub から 6000.7.1f1 で開きます。
-2. `Assets/CharacterStage/Scenes/` のシーンを開き、Play を押します。`Grassland` は `Assets/Grassland/Scenes/`、`SnowFloor` は `Assets/ComputeBasics/Scenes/` にあります。
+2. `Assets/CharacterStage/Scenes/` のシーンを開き、Play を押します。`Grassland` は `Assets/Grassland/Scenes/`、`EndlessGrass` と `SnowFloor` は `Assets/ComputeBasics/Scenes/` にあります。
 
 | シーン | 内容 |
 | --- | --- |
 | `UnityChanGlassKick` | 蹴りとガラスの粉砕 |
 | `Grassland` | 風になびく草原 |
+| `EndlessGrass` | どこまでも走れる草原 |
 | `SnowFloor` | 雪の足跡 |
 | `UnityChanGlass` | 鏡とガラスの粉砕 |
 | `UnityChanStorm` | 雨、落雷、水面 |
@@ -141,6 +144,36 @@ for (uint level = _Level; level > 0u; level--)
 
 - C#：[`GrassField.cs`](Assets/Grassland/Scripts/GrassField.cs)、[`CharacterWind.cs`](Assets/Grassland/Scripts/CharacterWind.cs)、[`HillShape.cs`](Assets/Grassland/Scripts/HillShape.cs)、[`SunsetSky.cs`](Assets/Grassland/Scripts/SunsetSky.cs)、[`GrassCameraPath.cs`](Assets/Grassland/Scripts/GrassCameraPath.cs)
 - シェーダー：[`GrassField.compute`](Assets/Grassland/Shaders/GrassField.compute)、[`GrassBlade.hlsl`](Assets/Grassland/Shaders/GrassBlade.hlsl)、[`GrassBlade.shader`](Assets/Grassland/Shaders/GrassBlade.shader)、[`Grassland.hlsl`](Assets/Grassland/Shaders/Grassland.hlsl)
+
+## どこまでも走れる草原
+
+[![草原を走る先に、木と岩がうっすら現れる](Media/endless_grass.webp)](https://kei013144.github.io/unity_effects/#endless_grass)
+
+走る先に草が生え、木と岩がフェードで現れる草原です。地形、草、木、岩をすべて計算で作り、配置を保存しません。
+
+**配置**：草は 8 cm、木と岩は 7 m のマスに分け、マスの番号から位置と向きを計算します。画面に入る約 18 万本の草だけを `RenderPrimitivesIndirect` で描きます。
+
+**木**：枝を 2 本ずつに分け、63 本の枝を作ります。枝の番号を 2 進数で読むと幹からの道順になるため、すべての枝を同時に計算できます。
+
+**岩**：球を 18 枚の平面で切り落とします。木と岩は 4 種類ずつ、最初に 1 回だけ作ります。
+
+**フェード**：木と岩は 49 m 先で見え始め、29 m ではっきり見えます。半透明にせず、ピクセルを間引いて薄く見せるため、描く順番の並べ替えが要りません。
+
+```hlsl
+// 49 m で見え始め、29 m ではっきり見える
+prop.fade = 1.0 - smoothstep(_Fade.z, _Fade.w, distance(xz, _Fade.xy));
+```
+
+| 設定 | 値 | 内容 |
+| --- | --- | --- |
+| `Tree Rate` | 0.22 | 木が立つマスの割合 |
+| `Rock Rate` | 0.18 | 岩が置かれるマスの割合 |
+| `Fade Length` | 20 m | 見え始めてからはっきり見えるまでの長さ |
+
+`EndlessField` は、同じ木と岩を FBX とマテリアルで置くシーンです。25 個の区画を使い回すので、当たり判定の付いたモデルも無限に並べられます。
+
+- C#：[`EndlessGrass.cs`](Assets/ComputeBasics/Scripts/EndlessGrass.cs)、[`EndlessProps.cs`](Assets/ComputeBasics/Scripts/EndlessProps.cs)、[`EndlessGround.cs`](Assets/ComputeBasics/Scripts/EndlessGround.cs)、[`EndlessWalker.cs`](Assets/ComputeBasics/Scripts/EndlessWalker.cs)、[`EndlessField.cs`](Assets/ComputeBasics/Scripts/EndlessField.cs)
+- シェーダー：[`EndlessGrass.compute`](Assets/ComputeBasics/Shaders/EndlessGrass.compute)、[`EndlessProps.compute`](Assets/ComputeBasics/Shaders/EndlessProps.compute)、[`EndlessProps.shader`](Assets/ComputeBasics/Shaders/EndlessProps.shader)、[`EndlessGround.hlsl`](Assets/ComputeBasics/Shaders/EndlessGround.hlsl)
 
 ## 雪の足跡
 

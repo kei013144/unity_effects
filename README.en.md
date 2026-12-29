@@ -18,6 +18,7 @@ All footage is rendered in Unity. Select an image to play the 1920-pixel-wide, 6
 - Sparks and glass dust emitted along the cracks, up to 32,768 particles in a compute shader
 - Ray tracing that follows up to 7 reflections and refractions between mirrors and glass, so each of up to 1,030 shards shows its surroundings
 - An endless field of wind-blown grass, placed on the GPU at 5 cm spacing and drawn out to 384 m
+- A field where branching trees and plane-cut rocks, both built in compute shaders, fade in ahead of the runner
 - A 1024 × 1024 water surface driven by the wave equation, with caustics from refracted light
 - One ray per raindrop decides whether it splashes on the body or on the water
 - Lightning is treated as a line light, with ray-traced body shadows and reflections on the water
@@ -38,6 +39,7 @@ All footage is rendered in Unity. Select an image to play the 1920-pixel-wide, 6
 - [Getting Started](#getting-started)
 - [Kick and Glass Shatter](#kick-and-glass-shatter)
 - [Wind-Blown Grassland](#wind-blown-grassland)
+- [Endless Running Field](#endless-running-field)
 - [Snow Footprints](#snow-footprints)
 - [Mirror and Glass Shatter](#mirror-and-glass-shatter)
 - [Storm](#storm)
@@ -67,12 +69,13 @@ On a GPU without ray tracing, the project is designed to draw without the reflec
 ## Getting Started
 
 1. Clone the repository and open it from Unity Hub with 6000.7.1f1.
-2. Open a scene in `Assets/CharacterStage/Scenes/` and press Play. `Grassland` is in `Assets/Grassland/Scenes/` and `SnowFloor` is in `Assets/ComputeBasics/Scenes/`.
+2. Open a scene in `Assets/CharacterStage/Scenes/` and press Play. `Grassland` is in `Assets/Grassland/Scenes/` and `EndlessGrass` and `SnowFloor` are in `Assets/ComputeBasics/Scenes/`.
 
 | Scene | Content |
 | --- | --- |
 | `UnityChanGlassKick` | A kick that shatters glass and mirrors |
 | `Grassland` | Wind-blown grass at sunset |
+| `EndlessGrass` | A field she can run through without end |
 | `SnowFloor` | Footprints in snow |
 | `UnityChanGlass` | Shattering mirrors and glass |
 | `UnityChanStorm` | Rain, lightning and water |
@@ -141,6 +144,36 @@ for (uint level = _Level; level > 0u; level--)
 
 - C#: [`GrassField.cs`](Assets/Grassland/Scripts/GrassField.cs), [`CharacterWind.cs`](Assets/Grassland/Scripts/CharacterWind.cs), [`HillShape.cs`](Assets/Grassland/Scripts/HillShape.cs), [`SunsetSky.cs`](Assets/Grassland/Scripts/SunsetSky.cs), [`GrassCameraPath.cs`](Assets/Grassland/Scripts/GrassCameraPath.cs)
 - Shaders: [`GrassField.compute`](Assets/Grassland/Shaders/GrassField.compute), [`GrassBlade.hlsl`](Assets/Grassland/Shaders/GrassBlade.hlsl), [`GrassBlade.shader`](Assets/Grassland/Shaders/GrassBlade.shader), [`Grassland.hlsl`](Assets/Grassland/Shaders/Grassland.hlsl)
+
+## Endless Running Field
+
+[![Trees and rocks fade in ahead as the character runs](Media/endless_grass.webp)](https://kei013144.github.io/unity_effects/#endless_grass)
+
+Grass grows ahead of the runner, and trees and rocks fade in. The terrain, grass, trees and rocks are all computed, and no placement is stored.
+
+**Placement**: Grass uses 8 cm cells, trees and rocks use 7 m cells. Position and direction come from the cell number. Only the roughly 180,000 blades on screen are drawn, with `RenderPrimitivesIndirect`.
+
+**Trees**: Each branch splits in two, for 63 branches in total. A branch number read in binary gives the path from the trunk, so every branch is computed at the same time.
+
+**Rocks**: A sphere is cut by 18 planes. Four trees and four rocks are built once at the start.
+
+**Fade**: Trees and rocks start to appear at 49 m and are solid at 29 m. Pixels are skipped instead of blended, so no sorting is needed.
+
+```hlsl
+// Starts to appear at 49 m, solid at 29 m
+prop.fade = 1.0 - smoothstep(_Fade.z, _Fade.w, distance(xz, _Fade.xy));
+```
+
+| Setting | Value | Meaning |
+| --- | --- | --- |
+| `Tree Rate` | 0.22 | Share of cells with a tree |
+| `Rock Rate` | 0.18 | Share of cells with a rock |
+| `Fade Length` | 20 m | Distance from first visible to solid |
+
+`EndlessField` places the same trees and rocks as FBX models with materials. It reuses 25 chunks, so models with colliders can also repeat without end.
+
+- C#: [`EndlessGrass.cs`](Assets/ComputeBasics/Scripts/EndlessGrass.cs), [`EndlessProps.cs`](Assets/ComputeBasics/Scripts/EndlessProps.cs), [`EndlessGround.cs`](Assets/ComputeBasics/Scripts/EndlessGround.cs), [`EndlessWalker.cs`](Assets/ComputeBasics/Scripts/EndlessWalker.cs), [`EndlessField.cs`](Assets/ComputeBasics/Scripts/EndlessField.cs)
+- Shaders: [`EndlessGrass.compute`](Assets/ComputeBasics/Shaders/EndlessGrass.compute), [`EndlessProps.compute`](Assets/ComputeBasics/Shaders/EndlessProps.compute), [`EndlessProps.shader`](Assets/ComputeBasics/Shaders/EndlessProps.shader), [`EndlessGround.hlsl`](Assets/ComputeBasics/Shaders/EndlessGround.hlsl)
 
 ## Snow Footprints
 
