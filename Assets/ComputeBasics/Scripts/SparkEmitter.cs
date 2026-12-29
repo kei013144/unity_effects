@@ -65,7 +65,7 @@ namespace UnityEffects.ComputeBasics
         private MaterialPropertyBlock m_properties;
         private int m_emitKernel;
         private int m_moveKernel;
-        private int m_first;
+        private int m_nextIndex;
 
         #endregion
 
@@ -74,8 +74,10 @@ namespace UnityEffects.ComputeBasics
             m_emitKernel = m_computeShader.FindKernel(m_emitName);
             m_moveKernel = m_computeShader.FindKernel(m_moveName);
 
-            // 全部 0 で埋める。Life が 0 の粒は、寿命が終わったものとして扱われる
+            // 粒の数と、1粒の大きさを伝えて、GPU のメモリを確保する
             m_sparks = new GraphicsBuffer(GraphicsBuffer.Target.Structured, k_capacity, Marshal.SizeOf<Spark>());
+
+            // 全部 0 で埋める。Life が 0 の粒は、寿命が終わったものとして扱われる
             m_sparks.SetData(new Spark[k_capacity]);
             m_properties = new MaterialPropertyBlock();
             m_properties.SetBuffer(s_sparksId, m_sparks);
@@ -98,7 +100,7 @@ namespace UnityEffects.ComputeBasics
         {
             m_computeShader.SetBuffer(m_emitKernel, s_sparksId, m_sparks);
             m_computeShader.SetInt(s_capacityId, k_capacity);
-            m_computeShader.SetInt(s_firstId, m_first);
+            m_computeShader.SetInt(s_firstId, m_nextIndex);
             m_computeShader.SetInt(s_countId, count);
             m_computeShader.SetVector(s_originId, position);
             m_computeShader.SetVector(s_directionId, direction);
@@ -107,15 +109,19 @@ namespace UnityEffects.ComputeBasics
             m_computeShader.Dispatch(m_emitKernel, (count + 63) / 64, 1, 1);
 
             // 次はこの続きの行から使う。最後まで行ったら、古い粒の行に戻る
-            m_first = (m_first + count) % k_capacity;
+            m_nextIndex = (m_nextIndex + count) % k_capacity;
         }
 
         private void LateUpdate()
         {
             m_computeShader.SetBuffer(m_moveKernel, s_sparksId, m_sparks);
+
+            // 前のフレームからの秒数を GPU に渡す
             m_computeShader.SetFloat(s_deltaTimeId, Time.deltaTime);
             m_computeShader.SetFloat(s_floorYId, m_floorY);
             SetVariation();
+
+            // 全部の粒を動かす。シェーダーは64粒を1組で処理するので、組の数を伝える
             m_computeShader.Dispatch(m_moveKernel, k_capacity / 64, 1, 1);
 
             // 1粒につき頂点6個。メッシュは使わず、頂点の数だけを伝える

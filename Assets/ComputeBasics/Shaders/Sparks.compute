@@ -44,15 +44,24 @@ void Emit(uint3 id : SV_DispatchThreadID)
         return;
 
     // 1粒につき、乱数を4つ使う
-    uint index = id.x * 4;
-    float speed = Random(index + 2);
+    uint randomIndex = id.x * 4;
 
+    // 指定された向きに、粒ごとにばらばらな向きを足す
+    float3 direction = normalize(_Direction * 1.2 + RandomDirection(randomIndex));
+
+    // 乱数を2回掛けて、遅い粒を多く、速い粒を少なくする
+    float speedRate = Random(randomIndex + 2);
+    float speed = lerp(0.5, 7.0, speedRate * speedRate);
+
+    // 1粒分のデータを作る。生まれたばかりなので、age は 0
     Spark spark;
     spark.position = _Origin;
-    spark.velocity = normalize(_Direction * 1.2 + RandomDirection(index)) * lerp(0.5, 7.0, speed * speed);
+    spark.velocity = direction * speed;
     spark.color = _Color;
     spark.age = 0.0;
-    spark.life = lerp(0.3, 1.2, Random(index + 3));
+    spark.life = lerp(0.3, 1.2, Random(randomIndex + 3));
+
+    // 空いている行に書き込む。最後まで行ったら、先頭に戻る
     _Sparks[(_First + id.x) % _Capacity] = spark;
 }
 
@@ -64,14 +73,22 @@ void Move(uint3 id : SV_DispatchThreadID)
     if (spark.age >= spark.life)
         return;
 
+    // 生まれてからの秒数を進める
     spark.age += _DeltaTime;
+
+    // 重力の分だけ、下向きの速度を増やす
     spark.velocity.y -= 9.8 * _DeltaTime;
+
+    // 速度の分だけ、位置を進める
     spark.position += spark.velocity * _DeltaTime;
 
-    // 床で跳ねる。跳ねるたびに勢いを失う
+    // 床より下に入り、まだ落ちている粒を跳ねさせる
     if (spark.position.y < _FloorY && spark.velocity.y < 0.0)
     {
+        // 床の高さに戻す
         spark.position.y = _FloorY;
+
+        // 縦の速度は上向きに変え、どの向きも勢いを弱める
         spark.velocity *= float3(0.6, -0.4, 0.6);
     }
 
@@ -86,15 +103,15 @@ void EmitFirework(uint3 id : SV_DispatchThreadID)
     if (id.x >= _Count)
         return;
 
-    uint index = id.x * 4;
+    uint randomIndex = id.x * 4;
 
     // 速さをほぼそろえると、どの向きにも同じだけ進むので、丸く開く
     Spark spark;
     spark.position = _Origin;
-    spark.velocity = RandomDirection(index) * lerp(5.5, 6.0, Random(index + 2));
+    spark.velocity = RandomDirection(randomIndex) * lerp(5.5, 6.0, Random(randomIndex + 2));
     spark.color = _Color;
     spark.age = 0.0;
-    spark.life = lerp(1.0, 1.6, Random(index + 3));
+    spark.life = lerp(1.0, 1.6, Random(randomIndex + 3));
     _Sparks[(_First + id.x) % _Capacity] = spark;
 }
 
