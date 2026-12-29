@@ -35,7 +35,7 @@ namespace UnityEffects.CharacterStage
         [Tooltip("蹴る足。当たった瞬間の火花をこの位置から出す。空なら蹴りの演出は起きない")]
         [SerializeField] private Transform m_kickFoot;
 
-        [Header("進行（秒。時間を遅くしても進む実際の秒数）")]
+        [Header("進行（実時間の秒数）")]
         [Tooltip("板が割れる秒数。上の板と同じ順番に並べる")]
         [SerializeField] private float[] m_breakSeconds = { 15.9f, 15.95f, 16.0f, 7.08f, 7f, 7.08f, 16.0f, 15.95f };
 

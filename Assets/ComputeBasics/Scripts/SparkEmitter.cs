@@ -24,6 +24,7 @@ namespace UnityEffects.ComputeBasics
         private static readonly int s_colorId = Shader.PropertyToID("_Color");
         private static readonly int s_seedId = Shader.PropertyToID("_Seed");
         private static readonly int s_deltaTimeId = Shader.PropertyToID("_DeltaTime");
+        private static readonly int s_gravityId = Shader.PropertyToID("_Gravity");
         private static readonly int s_floorYId = Shader.PropertyToID("_FloorY");
         private static readonly int s_targetId = Shader.PropertyToID("_Target");
         private static readonly int s_floorId = Shader.PropertyToID("_Floor");
@@ -34,6 +35,7 @@ namespace UnityEffects.ComputeBasics
 
         #region Inspector設定
 
+        [Header("基本設定")]
         [Tooltip("粒を放つ計算と動かす計算が入った Sparks.compute")]
         [SerializeField] private ComputeShader m_computeShader;
 
@@ -43,14 +45,14 @@ namespace UnityEffects.ComputeBasics
         [Tooltip("粒が跳ねる床の高さ（メートル）")]
         [SerializeField] private float m_floorY;
 
-        [Header("応用で変える所")]
-
+        [Header("カーネルの選択")]
         [Tooltip("粒を放つカーネル。EmitFirework にすると丸く開く")]
         [SerializeField] private string m_emitName = "Emit";
 
         [Tooltip("粒を動かすカーネル。MoveCharge で引き寄せ、MoveInk で床を塗る")]
         [SerializeField] private string m_moveName = "Move";
 
+        [Header("一部のカーネルだけが使う参照")]
         [Tooltip("MoveCharge で粒を引き寄せる場所。ほかのカーネルでは使わない")]
         [SerializeField] private Transform m_target;
 
@@ -118,6 +120,9 @@ namespace UnityEffects.ComputeBasics
 
             // 前のフレームからの秒数を GPU に渡す
             m_computeShader.SetFloat(s_deltaTimeId, Time.deltaTime);
+
+            // 重力は、プロジェクト設定の値をそのまま渡す
+            m_computeShader.SetVector(s_gravityId, Physics.gravity);
             m_computeShader.SetFloat(s_floorYId, m_floorY);
             SetVariation();
 
@@ -133,7 +138,7 @@ namespace UnityEffects.ComputeBasics
             Graphics.RenderPrimitives(renderParams, MeshTopology.Triangles, k_capacity * 6);
         }
 
-        // 応用のカーネルだけが使う値を渡す
+        // MoveCharge と MoveInk だけが使う値を渡す
         private void SetVariation()
         {
             if (m_target != null)

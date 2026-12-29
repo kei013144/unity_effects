@@ -486,7 +486,7 @@ MonoBehaviour:
   m_afterSeconds: 1.2
   m_restSeconds: 0.8
   m_sparks: {fileID: 2082642908}
-  m_hitPoint: {fileID: 2128800558}
+  m_impactPoint: {fileID: 2128800558}
   m_color: {r: 9, g: 4.2, b: 1.2, a: 1}
   m_count: 2000
   m_flash: {fileID: 1955602353}
@@ -980,7 +980,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2128800558}
   m_Layer: 0
-  m_Name: HitPoint
+  m_Name: ImpactPoint
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

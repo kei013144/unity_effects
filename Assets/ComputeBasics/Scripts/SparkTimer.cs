@@ -3,7 +3,7 @@
 namespace UnityEffects.ComputeBasics
 {
     /// <summary>
-    /// 決まった間隔で火花を出し続ける。応用のサンプルで使う
+    /// 決まった間隔で SparkEmitter に粒を放たせる
     /// </summary>
     /// <remarks>自分の位置から、青い矢印（Z）の向きに出す</remarks>
     [DisallowMultipleComponent]

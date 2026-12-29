@@ -30,7 +30,7 @@ namespace UnityEffects.ComputeBasics
         [SerializeField] private SparkEmitter m_sparks;
 
         [Tooltip("当たる場所。青い矢印（Z）の向きに火花が飛びやすい")]
-        [SerializeField] private Transform m_hitPoint;
+        [SerializeField] private Transform m_impactPoint;
 
         [Tooltip("火花の色。1 より大きくすると、Bloom で光って見える")]
         [SerializeField, ColorUsage(false, true)] private Color m_color = new(9f, 4.2f, 1.2f);
@@ -60,7 +60,7 @@ namespace UnityEffects.ComputeBasics
 
                 // 足が当たる時刻まで待って、火花を放ち、ライトを光らせる
                 await Awaitable.WaitForSecondsAsync(m_hitSeconds, token);
-                m_sparks.Burst(m_hitPoint.position, m_hitPoint.forward, m_color, m_count);
+                m_sparks.Burst(m_impactPoint.position, m_impactPoint.forward, m_color, m_count);
                 m_flash.intensity = m_flashIntensity;
 
                 // 蹴り終わるまで待って、待機のモーションに戻す

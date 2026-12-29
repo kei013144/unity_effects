@@ -19,6 +19,7 @@ float _Seed;
 
 // 動かすときに使う値
 float _DeltaTime;
+float3 _Gravity;
 float _FloorY;
 
 // 番号ごとに決まった、0 〜 1 のばらばらな値を返す
@@ -76,8 +77,8 @@ void Move(uint3 id : SV_DispatchThreadID)
     // 生まれてからの秒数を進める
     spark.age += _DeltaTime;
 
-    // 重力の分だけ、下向きの速度を増やす
-    spark.velocity.y -= 9.8 * _DeltaTime;
+    // 重力の分だけ、速度を変える。_Gravity の y はマイナスなので、下向きに速くなる
+    spark.velocity += _Gravity * _DeltaTime;
 
     // 速度の分だけ、位置を進める
     spark.position += spark.velocity * _DeltaTime;
@@ -95,7 +96,7 @@ void Move(uint3 id : SV_DispatchThreadID)
     _Sparks[id.x] = spark;
 }
 
-// ---- 応用A：花火。生まれ方だけを変える ----
+// ---- 花火。放つ処理だけが火花と違う ----
 
 [numthreads(64, 1, 1)]
 void EmitFirework(uint3 id : SV_DispatchThreadID)
@@ -115,7 +116,7 @@ void EmitFirework(uint3 id : SV_DispatchThreadID)
     _Sparks[(_First + id.x) % _Capacity] = spark;
 }
 
-// ---- 応用B：力をためる光。動き方だけを変える ----
+// ---- 力をためる光。動かす処理だけが火花と違う ----
 
 // 引き寄せる場所
 float3 _Target;
@@ -136,7 +137,7 @@ void MoveCharge(uint3 id : SV_DispatchThreadID)
     _Sparks[id.x] = spark;
 }
 
-// ---- 応用C：インクのしぶき。消え方だけを変える ----
+// ---- インクのしぶき。床に着いたときの処理だけが火花と違う ----
 
 // InkFloor の床に貼った画像と、ワールドの位置を床の中の位置に直す行列
 RWTexture2D<float4> _Floor;
@@ -150,7 +151,7 @@ void MoveInk(uint3 id : SV_DispatchThreadID)
     if (spark.age >= spark.life)
         return;
 
-    spark.velocity.y -= 9.8 * _DeltaTime;
+    spark.velocity += _Gravity * _DeltaTime;
     spark.position += spark.velocity * _DeltaTime;
 
     // 床に着いたら、その場所に丸く色を塗って消える
