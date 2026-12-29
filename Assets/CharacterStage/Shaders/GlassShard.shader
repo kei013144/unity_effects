@@ -110,6 +110,8 @@ Shader "UnityEffects/GlassShard"
 
                 // 1画素より細くしか見えない縁は、傾きを弱める。遠くの破片が点々とちらつくのを防ぐ
                 bevel *= saturate(_BevelWidth / max(fwidth(input.edgeDistance) * 2.0, 1e-5));
+
+                // 縁に近いほど、面の向き（法線）を外側へ傾ける
                 float3 normal = normalize(flatNormal + input.edgeWS * (bevel * _BevelTilt));
                 normal = normalize(normal + view * max(0.02 - dot(normal, view), 0.0));
 

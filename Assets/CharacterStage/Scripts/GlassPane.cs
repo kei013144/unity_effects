@@ -135,17 +135,23 @@ namespace UnityEffects.CharacterStage
             for (int i = 0; i < m_shards.Count; i++)
             {
                 Rigidbody shard = m_shards[i];
+                // 衝撃点に近い破片ほど 1、離れるほど 0 に近づく
                 Vector2 fromImpact = (Vector2)shard.transform.localPosition - m_impact;
-                float near = Mathf.Exp(-fromImpact.magnitude * 1.3f);
-                float forward = Mathf.Lerp(0.15f, 1f, near) * Range(0.5f, 1.2f);
-                if (Range(0f, 1f) < 0.25f)
-                    forward *= -0.45f;
+                float impactPower = Mathf.Exp(-fromImpact.magnitude * 1.3f);
 
-                Vector2 spread = fromImpact / Mathf.Max(fromImpact.magnitude, 0.05f) * (near * Range(0.2f, 0.6f));
-                Vector3 velocity = transform.TransformDirection(new Vector3(spread.x, spread.y + 0.12f, forward)) * m_burstSpeed;
+                // 近い破片ほど速く飛ばす。乱数を掛けて、動きがそろわないようにする
+                float forwardSpeed = Mathf.Lerp(0.15f, 1f, impactPower) * Range(0.5f, 1.2f);
+                // 4枚に1枚くらいは、裏へ飛ばす
+                if (Range(0f, 1f) < 0.25f)
+                    forwardSpeed *= -0.45f;
+
+                Vector2 spread = fromImpact / Mathf.Max(fromImpact.magnitude, 0.05f) * (impactPower * Range(0.2f, 0.6f));
+                Vector3 velocity = transform.TransformDirection(new Vector3(spread.x, spread.y + 0.12f, forwardSpeed)) * m_burstSpeed;
+
+                // 破片を表示して、速度を渡す。このあとは物理演算が動かす
                 shard.gameObject.SetActive(true);
                 shard.linearVelocity = velocity;
-                shard.angularVelocity = new Vector3(Range(-1f, 1f), Range(-1f, 1f), Range(-1f, 1f)) * (0.8f + near * 5f);
+                shard.angularVelocity = new Vector3(Range(-1f, 1f), Range(-1f, 1f), Range(-1f, 1f)) * (0.8f + impactPower * 5f);
                 m_stageRayTracing.ShowPiece(m_rayTracingHandles[i], shard.transform);
             }
         }

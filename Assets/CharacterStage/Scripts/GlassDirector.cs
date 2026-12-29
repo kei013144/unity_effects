@@ -121,15 +121,18 @@ namespace UnityEffects.CharacterStage
         private void Update()
         {
             float deltaSeconds = Time.captureDeltaTime > 0f ? Time.captureDeltaTime : Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            // 前のフレームの秒数を覚えてから、時間を進める
             float previousSeconds = m_seconds;
             m_seconds += deltaSeconds;
             m_shake *= Mathf.Exp(-k_shakeDamping * deltaSeconds);
             m_flashLevel *= Mathf.Exp(-k_flashDamping * deltaSeconds);
             for (int i = 0; i < m_panes.Length; i++)
             {
+                // もう割れた板と、まだ割る時刻になっていない板は飛ばす
                 if (previousSeconds >= m_breakSeconds[i] || m_seconds < m_breakSeconds[i])
                     continue;
 
+                // このフレームで割る時刻になった
                 m_panes[i].Shatter();
                 EmitFromPane(m_panes[i]);
                 m_shake = 1f;

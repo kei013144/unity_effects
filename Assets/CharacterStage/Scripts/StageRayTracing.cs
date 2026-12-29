@@ -151,13 +151,14 @@ namespace UnityEffects.CharacterStage
         /// <summary>
         /// <see cref="PreparePiece"/> で加えておいた物をレイに当たるようにし、piece の動きに合わせる
         /// </summary>
-        public void ShowPiece(int handle, Transform piece)
+        public void ShowPiece(int pieceId, Transform piece)
         {
-            if (m_accelStruct == null || handle < 0)
+            if (m_accelStruct == null || pieceId < 0)
                 return;
 
-            m_accelStruct.UpdateInstanceMask(handle, k_visibleMask);
-            m_shownPieces.Add((handle, piece));
+            // 登録しておいた破片に、レイが当たるようにする
+            m_accelStruct.UpdateInstanceMask(pieceId, k_visibleMask);
+            m_shownPieces.Add((pieceId, piece));
         }
 
         public void RemovePiece(Renderer piece)
@@ -195,8 +196,9 @@ namespace UnityEffects.CharacterStage
             foreach (Renderer piece in m_debris)
                 m_accelStruct.UpdateInstanceTransform(piece);
 
-            foreach ((int handle, Transform piece) in m_shownPieces)
-                m_accelStruct.UpdateInstanceTransform(handle, piece.localToWorldMatrix);
+            // 飛んでいる破片の、今の位置と向きを渡す。pieceId は登録したときに受け取った番号
+            foreach ((int pieceId, Transform piece) in m_shownPieces)
+                m_accelStruct.UpdateInstanceTransform(pieceId, piece.localToWorldMatrix);
 
             // 骨で動く体は形が毎フレーム変わるので、レイを当てるための構造も作り直す
             m_accelStruct.Build();
