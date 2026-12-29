@@ -149,7 +149,7 @@ for (uint level = _Level; level > 0u; level--)
 
 [![Trees and rocks fade in ahead as the character runs](Media/endless_grass.webp)](https://kei013144.github.io/unity_effects/#endless_grass)
 
-Grass grows ahead of the runner, and trees and rocks fade in. The terrain, grass, trees and rocks are all computed, and no placement is stored.
+A 20-second run. Grass grows ahead of the runner, and trees and rocks fade in. The terrain, grass, trees and rocks are all computed, and no placement is stored.
 
 **Placement**: Grass uses 8 cm cells, trees and rocks use 7 m cells. Position and direction come from the cell number. Only the roughly 180,000 blades on screen are drawn, with `RenderPrimitivesIndirect`.
 
@@ -158,6 +158,8 @@ Grass grows ahead of the runner, and trees and rocks fade in. The terrain, grass
 **Rocks**: A sphere is cut by 18 planes. Four trees and four rocks are built once at the start.
 
 **Fade**: Trees and rocks start to appear at 49 m and are solid at 29 m. Pixels are skipped instead of blended, so no sorting is needed.
+
+**Foot contact**: The stride of the motion is doubled to match 6.5 m/s, and IK holds each foot in place while it is on the ground.
 
 ```hlsl
 // Starts to appear at 49 m, solid at 29 m
@@ -172,7 +174,7 @@ prop.fade = 1.0 - smoothstep(_Fade.z, _Fade.w, distance(xz, _Fade.xy));
 
 `EndlessField` places the same trees and rocks as FBX models with materials. It reuses 25 chunks, so models with colliders can also repeat without end.
 
-- C#: [`EndlessGrass.cs`](Assets/ComputeBasics/Scripts/EndlessGrass.cs), [`EndlessProps.cs`](Assets/ComputeBasics/Scripts/EndlessProps.cs), [`EndlessGround.cs`](Assets/ComputeBasics/Scripts/EndlessGround.cs), [`EndlessWalker.cs`](Assets/ComputeBasics/Scripts/EndlessWalker.cs), [`EndlessField.cs`](Assets/ComputeBasics/Scripts/EndlessField.cs)
+- C#: [`EndlessGrass.cs`](Assets/ComputeBasics/Scripts/EndlessGrass.cs), [`EndlessProps.cs`](Assets/ComputeBasics/Scripts/EndlessProps.cs), [`EndlessGround.cs`](Assets/ComputeBasics/Scripts/EndlessGround.cs), [`EndlessWalker.cs`](Assets/ComputeBasics/Scripts/EndlessWalker.cs), [`EndlessStride.cs`](Assets/ComputeBasics/Scripts/EndlessStride.cs), [`EndlessField.cs`](Assets/ComputeBasics/Scripts/EndlessField.cs)
 - Shaders: [`EndlessGrass.compute`](Assets/ComputeBasics/Shaders/EndlessGrass.compute), [`EndlessProps.compute`](Assets/ComputeBasics/Shaders/EndlessProps.compute), [`EndlessProps.shader`](Assets/ComputeBasics/Shaders/EndlessProps.shader), [`EndlessGround.hlsl`](Assets/ComputeBasics/Shaders/EndlessGround.hlsl)
 
 ## Snow Footprints
@@ -420,6 +422,7 @@ The grid is computed in the shader without textures. Lines thinner than a pixel 
 | Symptom | Cause | Solution |
 | --- | --- | --- |
 | The hands jump about 24 mm each time the idle motion loops | The pose was corrupted in the first few frames of the source clip | Started the clip at frame 4 and matched its start and end |
+| Running feet float, and left and right move differently | The Avatar generated for each motion took a mid-run pose as its reference, and the clip range cut the cycle short | Use the character's own Avatar and one full cycle. The mean error against the source fell from 183 mm to 1.5 mm |
 | While spinning, the body seen through glass has a different pose | The hip rotation was not passed to the ray tracing copy of the body | Updated the transform of every part each frame |
 | Playback freezes at the moment of the break | Building the ray tracing geometry of shards added for the first time took up to 80 ms in one frame | Registered every shard at load time in a hidden state, so the break only switches visibility |
 | The body looks blurred through clear glass | Focus was computed from the depth of the pane | Stopped the unbroken pane from writing depth |

@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>unity_effects</title>
-  <meta name="description" content="Unity 6.7 LTS と URP で制作したリアルタイムエフェクトの一覧">
+  <meta name="description" content="Unity 6.7 LTSとURPで制作したリアルタイムエフェクトの一覧">
   <meta property="og:title" content="unity_effects">
-  <meta property="og:description" content="Unity 6.7 LTS と URP で制作したリアルタイムエフェクトの一覧">
+  <meta property="og:description" content="Unity 6.7 LTSとURPで制作したリアルタイムエフェクトの一覧">
   <meta property="og:image" content="https://kei013144.github.io/unity_effects/Media/glass_kick_poster.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <style>
@@ -32,7 +32,7 @@
 <body>
   <header>
     <h1>unity_effects</h1>
-    <p>Unity 6.7 LTS と URP で制作したリアルタイムエフェクトの一覧。映像はすべて Unity のレンダリング結果。</p>
+    <p>Unity 6.7 LTSとURPで制作したリアルタイムエフェクトの一覧。映像はすべてUnityのレンダリング結果。</p>
     <a href="https://github.com/kei013144/unity_effects">ソースコードと解説 (GitHub)</a>
   </header>
   <main>
@@ -40,8 +40,8 @@
       <video src="Media/glass_kick.mp4" poster="Media/glass_kick_poster.jpg" width="1920" height="816" muted loop playsinline controls preload="none" aria-label="回し蹴りで鏡とガラスを割る映像"></video>
       <div class="text">
         <h2>蹴りとガラスの粉砕 <span lang="en">Kick and Glass Shatter</span></h2>
-        <p>待機中に背後の鏡が 3 枚割れ、回し蹴りが当たると残りの板が割れる。</p>
-        <p class="spec"><span>GPU 粒子 最大 32,768</span><span>破片 1,030 枚</span><span>反射と屈折を最大 7 回追跡</span></p>
+        <p>待機中に背後の鏡が3枚割れ、回し蹴りが当たると残りの板が割れる。</p>
+        <p class="spec"><span>GPU粒子 最大32,768</span><span>破片1,030枚</span><span>反射と屈折を最大7回追跡</span></p>
         <a href="https://github.com/kei013144/unity_effects#蹴りとガラスの粉砕">実装の説明</a>
       </div>
     </section>
@@ -49,8 +49,8 @@
       <video src="Media/grass.mp4" poster="Media/grass_poster.jpg" width="1920" height="816" muted loop playsinline controls preload="none" aria-label="風になびく草原の映像"></video>
       <div class="text">
         <h2>風になびく草原 <span lang="en">Wind-Blown Grassland</span></h2>
-        <p>夕日の草原を 1 カットで進む。草はカメラの周囲に毎フレーム配置する。</p>
-        <p class="spec"><span>5 cm 間隔で配置</span><span>6 段階で 384 m 先まで描画</span><span>CPU への読み戻しなし</span></p>
+        <p>夕日の草原を1カットで進む。草はカメラの周囲に毎フレーム配置する。</p>
+        <p class="spec"><span>5cm間隔で配置</span><span>6段階で384m先まで描画</span><span>CPUへの読み戻しなし</span></p>
         <a href="https://github.com/kei013144/unity_effects#風になびく草原">実装の説明</a>
       </div>
     </section>
@@ -59,7 +59,7 @@
       <div class="text">
         <h2>どこまでも走れる草原 <span lang="en">Endless Running Field</span></h2>
         <p>走る先に草が生え、木と岩がフェードで現れる。形も配置もコンピュートシェーダーで計算する。</p>
-        <p class="spec"><span>草 約 18 万本</span><span>1 本の木に枝 63 本</span><span>木と岩は 49 m 先からフェード</span></p>
+        <p class="spec"><span>草は約18万本</span><span>1本の木に枝63本</span><span>木と岩は49m先からフェード</span></p>
         <a href="https://github.com/kei013144/unity_effects#どこまでも走れる草原">実装の説明</a>
       </div>
     </section>
@@ -68,7 +68,7 @@
       <div class="text">
         <h2>雪の足跡 <span lang="en">Snow Footprints</span></h2>
         <p>足が接地した場所の雪がへこみ、足跡が残る。押しのけた雪は足跡のふちに盛り上がる。</p>
-        <p class="spec"><span>2048 x 2048 の画像に雪の高さを記録</span><span>足の骨の位置と速さで接地を判定</span></p>
+        <p class="spec"><span>2048×2048の画像に雪の高さを記録</span><span>足の骨の位置と速さで接地を判定</span></p>
         <a href="https://github.com/kei013144/unity_effects#雪の足跡">実装の説明</a>
       </div>
     </section>
@@ -76,8 +76,8 @@
       <video src="Media/glass.mp4" poster="Media/glass_poster.jpg" width="1920" height="816" muted loop playsinline controls preload="none" aria-label="鏡とガラスの粉砕の映像"></video>
       <div class="text">
         <h2>鏡とガラスの粉砕 <span lang="en">Mirror and Glass Shatter</span></h2>
-        <p>鏡 6 枚とガラス 2 枚を割る。割れた後の再生速度は 0.02 倍で、カメラが破片の間を 3 周する。</p>
-        <p class="spec"><span>反射と屈折を最大 7 回追跡</span><span>破片 880 枚</span><span>剛体シミュレーション</span></p>
+        <p>鏡6枚とガラス2枚を割る。割れた後の再生速度は0.02倍で、カメラが破片の間を3周する。</p>
+        <p class="spec"><span>反射と屈折を最大7回追跡</span><span>破片880枚</span><span>剛体シミュレーション</span></p>
         <a href="https://github.com/kei013144/unity_effects#鏡とガラスの粉砕">実装の説明</a>
       </div>
     </section>
@@ -85,8 +85,8 @@
       <video src="Media/storm.mp4" poster="Media/storm_poster.jpg" width="1920" height="816" muted loop playsinline controls preload="none" aria-label="嵐の映像"></video>
       <div class="text">
         <h2>嵐 <span lang="en">Storm</span></h2>
-        <p>雨、落雷、水面、濡れた体を同時に描画する。2 回目の落雷で再生速度を 0.015 倍に落とし、カメラが回り込む。</p>
-        <p class="spec"><span>波動方程式 1024 x 1024</span><span>雨粒 12,288</span><span>影と映り込みはレイトレーシング</span></p>
+        <p>雨、落雷、水面、濡れた体を同時に描画する。2回目の落雷で再生速度を0.015倍に落とし、カメラが回り込む。</p>
+        <p class="spec"><span>波動方程式1024×1024</span><span>雨粒12,288</span><span>影と映り込みはレイトレーシング</span></p>
         <a href="https://github.com/kei013144/unity_effects#嵐の表現">実装の説明</a>
       </div>
     </section>
@@ -96,7 +96,7 @@
       <div class="text">
         <h2>砂と風 <span lang="en">Sand and Wind</span></h2>
         <p>風上から体が削れて砂になる。積もった砂も突風で再び飛ぶ。</p>
-        <p class="spec"><span>GPU 粒子 524,288</span><span>風の力は砂との速度差に比例</span></p>
+        <p class="spec"><span>GPU粒子524,288</span><span>風の力は砂との速度差に比例</span></p>
         <a href="https://github.com/kei013144/unity_effects#砂と風">実装の説明</a>
       </div>
     </section>
@@ -106,7 +106,7 @@
       <div class="text">
         <h2>砂の崩落と堆積 <span lang="en">Sand Collapse and Piling</span></h2>
         <p>体が砂になって崩れ、元の色を保ったまま積もる。</p>
-        <p class="spec"><span>34 度で崩れ始め、30 度で停止</span><span>高さマップ 256 x 256</span></p>
+        <p class="spec"><span>34度で崩れ始め、30度で停止</span><span>高さマップ256×256</span></p>
         <a href="https://github.com/kei013144/unity_effects#砂の崩落と堆積">実装の説明</a>
       </div>
     </section>
@@ -116,7 +116,7 @@
       <div class="text">
         <h2>レーザーによる分解と再構築 <span lang="en">Laser Disassembly and Rebuild</span></h2>
         <p>レーザーが通過した高さから体が立方体に分かれ、足元から元に戻る。</p>
-        <p class="spec"><span>位置は経過時間だけから計算</span><span>1 ピクセル 10 本のシャドウレイ</span></p>
+        <p class="spec"><span>位置は経過時間だけから計算</span><span>1ピクセル10本のシャドウレイ</span></p>
         <a href="https://github.com/kei013144/unity_effects#レーザーによる分解と再構築">実装の説明</a>
       </div>
     </section>
@@ -125,8 +125,8 @@
       <video src="Media/freeze.mp4" poster="Media/freeze_poster.jpg" width="1920" height="1080" muted loop playsinline controls preload="none" aria-label="凍結と粉砕の映像"></video>
       <div class="text">
         <h2>凍結と粉砕 <span lang="en">Freeze and Shatter</span></h2>
-        <p>足元から凍り、厚さ 14 mm の破片に割れて床に落ちる。</p>
-        <p class="spec"><span>ボロノイ分割 160</span><span>剛体シミュレーション</span></p>
+        <p>足元から凍り、厚さ14mmの破片に割れて床に落ちる。</p>
+        <p class="spec"><span>ボロノイ分割160</span><span>剛体シミュレーション</span></p>
         <a href="https://github.com/kei013144/unity_effects#凍結と粉砕">実装の説明</a>
       </div>
     </section>
