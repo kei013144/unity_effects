@@ -76,10 +76,10 @@ namespace UnityEffects.ComputeBasics
             m_emitKernel = m_computeShader.FindKernel(m_emitName);
             m_moveKernel = m_computeShader.FindKernel(m_moveName);
 
-            // 粒の数と、1粒の大きさを伝えて、GPU のメモリを確保する
+            // 火花 16,384 粒分のデータを入れる場所を、GPU に用意する
             m_sparks = new GraphicsBuffer(GraphicsBuffer.Target.Structured, k_capacity, Marshal.SizeOf<Spark>());
 
-            // 全部 0 で埋める。Life が 0 の粒は、寿命が終わったものとして扱われる
+            // 最初は全部 0 にする。Life が 0 の粒は「もう消えた粒」なので、画面には出ない
             m_sparks.SetData(new Spark[k_capacity]);
             m_properties = new MaterialPropertyBlock();
             m_properties.SetBuffer(s_sparksId, m_sparks);
@@ -110,7 +110,7 @@ namespace UnityEffects.ComputeBasics
             m_computeShader.SetFloat(s_seedId, Random.value);
             m_computeShader.Dispatch(m_emitKernel, (count + 63) / 64, 1, 1);
 
-            // 次はこの続きの行から使う。最後まで行ったら、古い粒の行に戻る
+            // 次の火花は、この続きの番号から入れる。最後まで使ったら 0 番に戻り、古い粒を上書きする
             m_nextIndex = (m_nextIndex + count) % k_capacity;
         }
 
@@ -126,7 +126,7 @@ namespace UnityEffects.ComputeBasics
             m_computeShader.SetFloat(s_floorYId, m_floorY);
             SetVariation();
 
-            // 全部の粒を動かす。シェーダーは64粒を1組で処理するので、組の数を伝える
+            // 全部の粒を動かす。GPU は 64 粒ずつまとめて計算するので、64 で割った数を渡す
             m_computeShader.Dispatch(m_moveKernel, k_capacity / 64, 1, 1);
 
             // 1粒につき頂点6個。メッシュは使わず、頂点の数だけを伝える

@@ -47,7 +47,7 @@ void Emit(uint3 id : SV_DispatchThreadID)
     // 1粒につき、乱数を4つ使う
     uint randomIndex = id.x * 4;
 
-    // 指定された向きに、粒ごとにばらばらな向きを足す
+    // 柱から離れる向きを基本に、粒ごとに少しずつ違う向きへ飛ばす
     float3 direction = normalize(_Direction * 1.2 + RandomDirection(randomIndex));
 
     // 乱数を2回掛けて、遅い粒を多く、速い粒を少なくする
@@ -83,13 +83,13 @@ void Move(uint3 id : SV_DispatchThreadID)
     // 速度の分だけ、位置を進める
     spark.position += spark.velocity * _DeltaTime;
 
-    // 床より下に入り、まだ落ちている粒を跳ねさせる
+    // 落ちてきた粒が床に着いたら、跳ね返す
     if (spark.position.y < _FloorY && spark.velocity.y < 0.0)
     {
-        // 床の高さに戻す
+        // 床にめり込んだ分を戻す
         spark.position.y = _FloorY;
 
-        // 縦の速度は上向きに変え、どの向きも勢いを弱める
+        // 上向きに跳ね返し、跳ねるたびに勢いを弱くする
         spark.velocity *= float3(0.6, -0.4, 0.6);
     }
 

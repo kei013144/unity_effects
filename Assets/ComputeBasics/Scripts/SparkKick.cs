@@ -48,22 +48,22 @@ namespace UnityEffects.ComputeBasics
 
         private async Awaitable Start()
         {
-            // この部品が破棄されたら、待つのをやめる
+            // シーンを切り替えたときなどに、待っている途中でも処理を終わらせるための合図
             CancellationToken token = destroyCancellationToken;
 
             m_flash.intensity = 0f;
             while (true)
             {
-                // 待機のあと、蹴りのモーションを始める
+                // 少し間をおいてから、蹴り始める
                 await Awaitable.WaitForSecondsAsync(m_restSeconds, token);
                 m_animator.CrossFadeInFixedTime(m_kickState, 0.2f, 0, 0f);
 
-                // 足が当たる時刻まで待って、火花を放ち、ライトを光らせる
+                // 足が柱に届くまで待って、火花を飛ばし、ライトを光らせる
                 await Awaitable.WaitForSecondsAsync(m_hitSeconds, token);
                 m_sparks.Burst(m_impactPoint.position, m_impactPoint.forward, m_color, m_count);
                 m_flash.intensity = m_flashIntensity;
 
-                // 蹴り終わるまで待って、待機のモーションに戻す
+                // 蹴り終わるまで待って、立ち姿に戻す
                 await Awaitable.WaitForSecondsAsync(m_afterSeconds, token);
                 m_animator.CrossFadeInFixedTime("Idle", 0.5f);
             }

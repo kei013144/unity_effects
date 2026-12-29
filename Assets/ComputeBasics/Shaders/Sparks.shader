@@ -56,17 +56,17 @@ Shader "UnityEffects/Sparks"
                 float3 along = normalize(spark.velocity);
                 float3 side = normalize(cross(along, GetCameraPositionWS() - spark.position));
 
-                // _Stretch 秒の間に進む距離を、線の長さにする。速い粒ほど長くなる
+                // 速い粒ほど、長い線にする。長さは _Stretch 秒の間に進む距離
                 float streakLength = length(spark.velocity) * _Stretch;
                 float halfLength = _Width + streakLength * 0.5;
                 float3 position = spark.position + side * corner.x * _Width + along * corner.y * halfLength;
 
-                // 残りの熱。生まれた直後が 1、消えるときが 0
+                // 火花の熱さ。飛び出した直後が 1 で、消えるときに 0 になる
                 float heat = 1.0 - spark.age / spark.life;
                 output.positionCS = TransformWorldToHClip(position);
                 output.corner = corner;
 
-                // 冷めるほど緑と青を減らして赤くし、heat も掛けて暗くする
+                // 冷めるにつれて、赤く、暗くする
                 float3 coolingTint = lerp(float3(1.0, 0.15, 0.03), 1.0, heat);
                 output.color = spark.color * coolingTint * heat;
                 return output;
