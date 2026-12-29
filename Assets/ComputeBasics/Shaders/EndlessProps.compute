@@ -243,7 +243,7 @@ uint _Shapes;
 // xy がプレイヤーの位置、z が薄くなり始める距離、w が消える距離
 float4 _Fade;
 
-// 1マス分の仕事。くじを引いて、木か岩を1つ置く
+// 1マス分の処理。乱数で決めて、木か岩を1つ置く
 [numthreads(8, 8, 1)]
 void PlaceProps(uint3 id : SV_DispatchThreadID)
 {

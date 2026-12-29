@@ -43,7 +43,7 @@ void Emit(uint3 id : SV_DispatchThreadID)
     if (id.x >= _Count)
         return;
 
-    // 1粒につき、くじを4回引く
+    // 1粒につき、乱数を4つ使う
     uint index = id.x * 4;
     float speed = Random(index + 2);
 

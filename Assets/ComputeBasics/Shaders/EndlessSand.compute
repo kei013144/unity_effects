@@ -42,7 +42,7 @@ float Noise(float2 p)
 [numthreads(8, 8, 1)]
 void Press(uint3 id : SV_DispatchThreadID)
 {
-    // この画素が今、世界のどこを受け持つか。範囲から外れた画素は、進む先の画素に生まれ変わる
+    // この画素が今、世界のどこを受け持つか。範囲から外れた画素は、進む先の場所に使い回す
     int2 cell = _First + ((int2(id.xy) - _First) & (_Size - 1));
     bool isNew = any(cell < _PreviousFirst) || any(cell >= _PreviousFirst + _Size);
     float height = isNew ? 0.0 : _Trail[id.xy];
