@@ -55,8 +55,8 @@ foreach ($item in $Name) {
             Save-Video grass 12 1200 42 880 "14M"
         }
         "endless_grass" {
-            Save-Frames endless_grass "Assets/ComputeBasics/Scenes/EndlessGrass" 6.6 $wide
-            Save-Video endless_grass 10 384 50 130 "24M"
+            Save-Frames endless_grass "Assets/ComputeBasics/Scenes/EndlessGrass" 20.5 $wide
+            Save-Video endless_grass 10 1200 36 130 "14M"
         }
         "glass" {
             Save-Frames glass UnityChanGlass 30 "-captureQuality", "video", "-captureSize", "1920,816"
