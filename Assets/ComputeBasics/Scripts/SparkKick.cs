@@ -1,4 +1,4 @@
-﻿using System.Collections;
+﻿using System.Threading;
 using UnityEngine;
 
 namespace UnityEffects.ComputeBasics
@@ -46,17 +46,19 @@ namespace UnityEffects.ComputeBasics
 
         #endregion
 
-        private IEnumerator Start()
+        private async Awaitable Start()
         {
+            // この部品が破棄されたら、待つのをやめる
+            CancellationToken token = destroyCancellationToken;
             m_flash.intensity = 0f;
             while (true)
             {
-                yield return new WaitForSeconds(m_restSeconds);
+                await Awaitable.WaitForSecondsAsync(m_restSeconds, token);
                 m_animator.CrossFadeInFixedTime(m_kickState, 0.2f, 0, 0f);
-                yield return new WaitForSeconds(m_hitSeconds);
+                await Awaitable.WaitForSecondsAsync(m_hitSeconds, token);
                 m_sparks.Burst(m_hitPoint.position, m_hitPoint.forward, m_color, m_count);
                 m_flash.intensity = m_flashIntensity;
-                yield return new WaitForSeconds(m_afterSeconds);
+                await Awaitable.WaitForSecondsAsync(m_afterSeconds, token);
                 m_animator.CrossFadeInFixedTime("Idle", 0.5f);
             }
         }
