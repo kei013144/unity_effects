@@ -19,7 +19,7 @@ README の映像と GPU 時間を、同じ条件で作り直すための手順�
 ./Tools/capture.ps1
 ```
 
-`-Name` で 1 つだけ撮影できます。Unity の場所が異なる場合は、`-Unity` で指定します。撮影済みの絵から変換だけをやり直す場合は、`-SkipRecording` を付けます。
+`-Name` で 1 つだけ撮影できます。Unity は、このプロジェクトと同じ版を Unity Hub のインストール先から自動で探します。見つからない場合は、`-Unity` で場所を指定します。撮影済みの絵から変換だけをやり直す場合は、`-SkipRecording` を付けます。
 
 | 名前 | シーン | 秒数 | カメラ |
 | --- | --- | --- | --- |
@@ -133,7 +133,7 @@ python Tools/make_gif.py Recordings/storm storm_check.gif --every 4 --size 640x2
 Development Build を作成し、`-gpuBenchmark` を付けて起動します。全シーンを順に再生し、結果をログに書いて終了します。
 
 ```powershell
-& "C:/Program Files/Unity/Hub/Editor/6000.7.1f1/Editor/Unity.exe" -batchmode -projectPath . -executeMethod UnityEffects.Capture.Editor.CaptureCommand.BuildBenchmark -buildPath Builds/Benchmark/unity_effects.exe -logFile Logs/build.log
+& (./Tools/find_unity.ps1) -batchmode -projectPath . -executeMethod UnityEffects.Capture.Editor.CaptureCommand.BuildBenchmark -buildPath Builds/Benchmark/unity_effects.exe -logFile Logs/build.log
 ```
 
 ```powershell

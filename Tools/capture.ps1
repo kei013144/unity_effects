@@ -6,7 +6,7 @@
 #   ./Tools/capture.ps1 -Name storm -SkipRecording     撮影済みの絵から変換だけをやり直す
 param(
     [string[]]$Name = @("glass_kick", "endless_grass", "grass", "snow", "glass", "storm", "sand_wind", "sand_pile", "sand_steps", "sand_colors", "rebuild", "freeze"),
-    [string]$Unity = "C:/Program Files/Unity/Hub/Editor/6000.7.1f1/Editor/Unity.exe",
+    [string]$Unity,
     [string]$Output = "Media",
     [switch]$SkipRecording
 )
@@ -14,6 +14,7 @@ param(
 $ErrorActionPreference = "Stop"
 $root = (Split-Path $PSScriptRoot -Parent).Replace("\", "/")
 $frames = "$root/Recordings"
+if (-not $Unity -and -not $SkipRecording) { $Unity = & "$PSScriptRoot/find_unity.ps1" }
 if (-not [IO.Path]::IsPathRooted($Output)) { $Output = "$root/$Output" }
 New-Item -ItemType Directory -Force $Output, $frames | Out-Null
 
@@ -71,7 +72,7 @@ foreach ($item in $Name) {
             Save-Video glass_kick 8 616 50 310 "12M"
             # README の先頭に置くループ。WebP は、エディターで再生している画面の録画に差し替える
             if (-not $SkipRecording) { & "$PSScriptRoot/capture_editor.ps1" -Unity $Unity }
-            python "$root/Tools/make_kick_loop.py" "$frames/editor.mkv" "$Output/glass_kick"
+            python "$PSScriptRoot/make_kick_loop.py" "$frames/editor.mkv" "$Output/glass_kick"
             if ($LASTEXITCODE -ne 0) { throw "ループの作成に失敗: glass_kick" }
         }
         "storm" {

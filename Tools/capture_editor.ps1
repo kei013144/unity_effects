@@ -8,12 +8,13 @@ param(
     [string]$Size = "3840,1529",
     [int]$Seconds = 40,
     [string]$Output = "Recordings/editor.mkv",
-    [string]$Unity = "C:/Program Files/Unity/Hub/Editor/6000.7.1f1/Editor/Unity.exe"
+    [string]$Unity
 )
 
 $ErrorActionPreference = "Stop"
 $root = (Split-Path $PSScriptRoot -Parent).Replace("\", "/")
 if (-not [IO.Path]::IsPathRooted($Output)) { $Output = "$root/$Output" }
+if (-not $Unity) { $Unity = & "$PSScriptRoot/find_unity.ps1" }
 $log = "$root/Recordings/editor.log"
 $layout = "$root/UserSettings/Layouts/default-6000.dwlt"
 
